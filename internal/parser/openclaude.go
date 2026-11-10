@@ -20,7 +20,11 @@ type openClaudeSource struct {
 	Path string
 }
 
+// openClaudeSourceSet also serves other agents whose transcripts are plain
+// Claude Code JSONL (e.g. grok-history); agent sets the provider, ID prefix
+// and session agent.
 type openClaudeSourceSet struct {
+	agent AgentType
 	roots []string
 }
 
@@ -29,7 +33,7 @@ func newOpenClaudeProviderFactory(def AgentDef) ProviderFactory {
 		def,
 		openClaudeProviderCapabilities(),
 		func(cfg ProviderConfig) SourceSet {
-			return newOpenClaudeSourceSet(cfg.Roots)
+			return newOpenClaudeSourceSet(def.Type, cfg.Roots)
 		},
 	)
 }
@@ -67,8 +71,8 @@ func openClaudeProviderCapabilities() Capabilities {
 	}
 }
 
-func newOpenClaudeSourceSet(roots []string) openClaudeSourceSet {
-	return openClaudeSourceSet{roots: cleanJSONLRoots(roots)}
+func newOpenClaudeSourceSet(agent AgentType, roots []string) openClaudeSourceSet {
+	return openClaudeSourceSet{agent: agent, roots: cleanJSONLRoots(roots)}
 }
 
 func (s openClaudeSourceSet) Discover(ctx context.Context) ([]SourceRef, error) {
@@ -116,7 +120,7 @@ func (s openClaudeSourceSet) streamLocalRoot(
 	var incomplete error
 	err := streamDirectoryEntries(ctx, root, func(project os.DirEntry) error {
 		isProjectDir, dirErr := streamingDirCandidateOrIncomplete(
-			AgentOpenClaude, "OpenClaude project directory", project, root,
+			s.agent, string(s.agent)+" project directory", project, root,
 		)
 		if dirErr != nil {
 			incomplete = errors.Join(incomplete, dirErr)
@@ -169,7 +173,7 @@ func (s openClaudeSourceSet) WatchPlan(context.Context) (WatchPlan, error) {
 			Path:         root,
 			Recursive:    true,
 			IncludeGlobs: []string{"*.jsonl"},
-			DebounceKey:  string(AgentOpenClaude) + ":projects:" + root,
+			DebounceKey:  string(s.agent) + ":projects:" + root,
 		})
 	}
 	return WatchPlan{Roots: roots}, nil
@@ -298,6 +302,7 @@ func (s openClaudeSourceSet) Parse(
 	if req.Fingerprint.Hash != "" {
 		sess.File.Hash = req.Fingerprint.Hash
 	}
+	s.retag(sess)
 	return ParseOutcome{
 		Results: []ParseResultOutcome{{
 			Result: ParseResult{
@@ -371,7 +376,7 @@ func (s openClaudeSourceSet) sourceRefFromPath(
 		return SourceRef{}, false
 	}
 	return SourceRef{
-		Provider:       AgentOpenClaude,
+		Provider:       s.agent,
 		Key:            path,
 		DisplayPath:    path,
 		FingerprintKey: path,
@@ -715,6 +720,23 @@ func openClaudeQueuedCommandMessage(q claudeAttachment) ParsedMessage {
 		SourceType:    "user",
 		SourceSubtype: "queued_command",
 	}
+}
+
+// retag moves a session parsed as OpenClaude onto s.agent.
+func (s openClaudeSourceSet) retag(sess *ParsedSession) {
+	if s.agent == "" || s.agent == AgentOpenClaude {
+		return
+	}
+	prefix := string(s.agent) + ":"
+	swap := func(id string) string {
+		if id == "" {
+			return id
+		}
+		return prefix + strings.TrimPrefix(id, "openclaude:")
+	}
+	sess.Agent = s.agent
+	sess.ID = swap(sess.ID)
+	sess.ParentSessionID = swap(sess.ParentSessionID)
 }
 
 func openClaudeSessionID(id string) string {

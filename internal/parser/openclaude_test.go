@@ -603,3 +603,40 @@ func TestOpenClaudeStreamingDiscoveryPropagatesProjectSymlinkErrors(
 		assert.Equal(t, []string{healthyPath(root)}, yielded)
 	})
 }
+
+func TestGrokHistoryUsesClaudeFormatUnderOwnAgent(t *testing.T) {
+	root := t.TempDir()
+	accountDir := filepath.Join(root, "grok_7Cuser_abc")
+	require.NoError(t, os.MkdirAll(accountDir, 0o755))
+	path := filepath.Join(accountDir, "conv-1.jsonl")
+	content := buildMetadataLine(map[string]any{
+		"type":       "user",
+		"timestamp":  tsEarly,
+		"uuid":       "u1",
+		"parentUuid": "",
+		"message":    map[string]any{"role": "user", "content": "hello grok"},
+	}) + "\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+
+	provider, ok := NewProvider(AgentGrokHistory, ProviderConfig{Roots: []string{root}})
+	require.True(t, ok)
+	discovered, err := provider.Discover(t.Context())
+	require.NoError(t, err)
+	require.Len(t, discovered, 1)
+	assert.Equal(t, AgentGrokHistory, discovered[0].Provider)
+
+	found, ok, err := provider.FindSource(t.Context(), FindSourceRequest{
+		FullSessionID: "grok-history:conv-1",
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, path, found.Key)
+
+	outcome, err := provider.Parse(t.Context(), ParseRequest{Source: discovered[0]})
+	require.NoError(t, err)
+	require.Len(t, outcome.Results, 1)
+	sess := outcome.Results[0].Result.Session
+	assert.Equal(t, AgentGrokHistory, sess.Agent)
+	assert.Equal(t, "grok-history:conv-1", sess.ID)
+	assert.Equal(t, "hello grok", sess.FirstMessage)
+}

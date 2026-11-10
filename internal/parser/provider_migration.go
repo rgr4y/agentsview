@@ -63,6 +63,7 @@ var providerMigrationModes = map[AgentType]ProviderMigrationMode{
 	AgentAugureDesktop:  ProviderMigrationProviderAuthoritative,
 	AgentGrok:           ProviderMigrationProviderAuthoritative,
 	AgentGrokBot:        ProviderMigrationProviderAuthoritative,
+	AgentGrokHistory:    ProviderMigrationProviderAuthoritative,
 	AgentGoose:          ProviderMigrationProviderAuthoritative,
 	AgentWorkBuddy:      ProviderMigrationProviderAuthoritative,
 	AgentCodeBuddy:      ProviderMigrationProviderAuthoritative,

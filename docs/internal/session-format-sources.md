@@ -2057,6 +2057,21 @@ fixtures retain this field; missing identities remain source-local.
   `internal/parser/grok_bot_provider.go`, with fixtures in
   `internal/parser/testdata/grokbot`.
 
+## Grok History (`grok-history`)
+
+- **Format:** Claude Code project JSONL at `<root>/<account>/<uuid>.jsonl`,
+  produced locally by converting recovered Grok Bot transcript blobs (the
+  `transcript.replicas.<uuid>` entries in Grok Bot's local store and its
+  backups). Rows carry Claude Code `type`, `uuid`, `parentUuid`, `timestamp`,
+  `cwd`, and `message` fields; `version` is `grok-bot`.
+- **Evidence:** `no-public-source`.
+- **Upstream:** No public Grok Bot schema exists. The converted layout follows
+  the Claude Code format documented in this file and was checked 2026-11-10
+  against local `~/workspace/grok-logs` output.
+- **Usage and cost:** Converted rows do not carry token, cache, or cost fields.
+- **Agentsview:** Reuses the OpenClaude Claude-format source set in
+  `internal/parser/openclaude.go`, which retags sessions to `grok-history:`.
+
 ## MiMo Code (`mimocode`)
 
 - **Format:** OpenCode-compatible SQLite or legacy `storage/session`,

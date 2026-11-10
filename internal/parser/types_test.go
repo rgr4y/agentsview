@@ -526,6 +526,7 @@ func TestRegistryCompleteness(t *testing.T) {
 		AgentAugureDesktop,
 		AgentGrok,
 		AgentGrokBot,
+		AgentGrokHistory,
 		AgentGoose,
 		AgentForge,
 		AgentDevin,

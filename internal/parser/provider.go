@@ -1238,7 +1238,7 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newJunieProviderFactory(def)
 	case AgentClaude:
 		return newClaudeProviderFactory(def)
-	case AgentOpenClaude:
+	case AgentOpenClaude, AgentGrokHistory:
 		return newOpenClaudeProviderFactory(def)
 	case AgentClaudeAI:
 		return newImportOnlyProviderFactory(def)

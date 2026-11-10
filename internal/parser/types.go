@@ -65,6 +65,7 @@ const (
 	AgentAugureDesktop  AgentType = "augure-desktop"
 	AgentGrok           AgentType = "grok"
 	AgentGrokBot        AgentType = "grok-bot"
+	AgentGrokHistory    AgentType = "grok-history"
 	AgentGoose          AgentType = "goose"
 	AgentWorkBuddy      AgentType = "workbuddy"
 	AgentCodeBuddy      AgentType = "codebuddy"
@@ -871,6 +872,19 @@ var Registry = []AgentDef{
 		ConfigKey:   "grok_bot_dirs",
 		DefaultDirs: []string{"workspace/.grokbot/projects"},
 		IDPrefix:    "grok-bot:",
+		FileBased:   true,
+	},
+	{
+		// Grok Bot history recovered from local transcript blobs and
+		// converted to Claude Code JSONL (<root>/<account>/<uuid>.jsonl).
+		// Parsed by the OpenClaude (Claude-format) provider, kept as its
+		// own agent.
+		Type:        AgentGrokHistory,
+		DisplayName: "Grok History",
+		EnvVar:      "GROK_HISTORY_DIR",
+		ConfigKey:   "grok_history_dirs",
+		DefaultDirs: []string{"workspace/grok-logs"},
+		IDPrefix:    "grok-history:",
 		FileBased:   true,
 	},
 	{
