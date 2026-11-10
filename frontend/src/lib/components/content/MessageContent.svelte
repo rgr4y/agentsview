@@ -55,7 +55,7 @@ import type { DbMessage as Message } from "../../api/generated/index.js";
   let mainModel = $derived(!isSubagentContext && messagesStore.sessionId === message.session_id
     ? messagesStore.mainModel : "");
   let offMainModel = $derived.by((): string => {
-    if (isUser || !message.model || !mainModel) return "";
+    if (isUser || botName || !message.model || !mainModel) return "";
     return message.model !== mainModel ? message.model : "";
   });
   let hasContextTokens = $derived(message.has_context_tokens ?? message.context_tokens > 0);
@@ -63,6 +63,8 @@ import type { DbMessage as Message } from "../../api/generated/index.js";
   let tokenSummary = $derived(formatTokenUsage(message.context_tokens, hasContextTokens, message.output_tokens, hasOutputTokens));
   let owningSession = $derived(session !== undefined ? session
     : sessions.sessions.find((s) => s.id === message.session_id) ?? sessions.activeSession);
+  // Grok History stores the speaking bot's name in message.model.
+  let botName = $derived(!isUser && owningSession?.agent === "grok-history" ? message.model ?? "" : "");
 
   const INLINE_TEAMMATE_MESSAGE_RE =
     /<teammate-message\b[^>]*\bteammate_id\s*=\s*(?:"[^"]+"|'[^']+'|[^\s>]+)[^>]*>[\s\S]*?<\/teammate-message\s*>/;
@@ -78,12 +80,14 @@ import type { DbMessage as Message } from "../../api/generated/index.js";
     return "user";
   });
   let roleLabel = $derived.by(() => {
+    if (botName) return botName;
     if (!isUser) return m.message_content_role_assistant();
     if (isSubagentContext || sessionKind === "subagent") return m.message_content_role_agent();
     if (sessionKind === "teammate" || hasInlineTeammateMessage) return m.message_content_role_teammate();
     return m.message_content_role_user();
   });
   let roleIcon = $derived.by(() => {
+    if (botName) return botName.charAt(0).toUpperCase();
     if (!isUser) return "A";
     if (isSubagentContext || sessionKind === "subagent") return "S";
     if (sessionKind === "teammate" || hasInlineTeammateMessage) return "T";

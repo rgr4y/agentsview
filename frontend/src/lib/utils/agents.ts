@@ -91,6 +91,8 @@ export const KNOWN_AGENTS: readonly AgentMeta[] = [
     label: "Kimi Work",
   },
   { name: "claude-ai", color: "var(--accent-violet)", label: "Claude.ai" },
+  { name: "grok-bot", color: "var(--accent-black)", label: "Grok Bot" },
+  { name: "grok-history", color: "var(--accent-black)", label: "Grok History" },
   { name: "chatgpt", color: "var(--accent-lime)", label: "ChatGPT" },
   { name: "kiro", color: "var(--accent-lime)", label: "Kiro" },
   { name: "kiro-ide", color: "var(--accent-lime)", label: "Kiro IDE" },

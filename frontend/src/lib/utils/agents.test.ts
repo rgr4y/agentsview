@@ -53,6 +53,8 @@ describe("KNOWN_AGENTS", () => {
       "kimi",
       "kimi-work",
       "claude-ai",
+      "grok-bot",
+      "grok-history",
       "chatgpt",
       "kiro",
       "kiro-ide",
