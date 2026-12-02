@@ -33,6 +33,11 @@ func init() {
 		path:  "-home-user-code-app/" + claudeFamilyFuzzUUID + ".jsonl",
 		seeds: claudeSeeds,
 	})
+	registerProviderFuzzTarget(providerFuzzTarget{
+		agent: AgentGrokHistory,
+		path:  "demo-bot/" + claudeFamilyFuzzUUID + ".jsonl",
+		seeds: claudeSeeds,
+	})
 	// Cowork finds a transcript only through its local_<uuid>.json
 	// metadata file, whose cliSessionId names the transcript.
 	registerProviderFuzzTarget(providerFuzzTarget{
@@ -193,6 +198,8 @@ func init() {
 }
 
 func FuzzProviderOpenClaude(f *testing.F) { fuzzProvider(f, AgentOpenClaude) }
+
+func FuzzProviderGrokHistory(f *testing.F) { fuzzProvider(f, AgentGrokHistory) }
 
 func FuzzProviderCowork(f *testing.F) { fuzzProvider(f, AgentCowork) }
 

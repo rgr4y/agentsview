@@ -99,6 +99,14 @@ func init() {
 		},
 	})
 	registerProviderFuzzTarget(providerFuzzTarget{
+		agent: AgentGrokBot,
+		path:  "agent-transcripts/agent-demo/agent-demo.jsonl",
+		seeds: []providerFuzzSeed{
+			{file: "grokbot/timestamp_tool_thinking.jsonl", want: "Please run the checks."},
+			{file: "grokbot/tool_blocks.jsonl", want: "Please read the project README."},
+		},
+	})
+	registerProviderFuzzTarget(providerFuzzTarget{
 		agent: AgentHermes,
 		path:  "20260403_153620_5a3e2ff1.jsonl",
 		seeds: []providerFuzzSeed{
@@ -199,6 +207,8 @@ func FuzzProviderZencoder(f *testing.F) { fuzzProvider(f, AgentZencoder) }
 func FuzzProviderGptme(f *testing.F) { fuzzProvider(f, AgentGptme) }
 
 func FuzzProviderGrok(f *testing.F) { fuzzProvider(f, AgentGrok) }
+
+func FuzzProviderGrokBot(f *testing.F) { fuzzProvider(f, AgentGrokBot) }
 
 func FuzzProviderHermes(f *testing.F) { fuzzProvider(f, AgentHermes) }
 
