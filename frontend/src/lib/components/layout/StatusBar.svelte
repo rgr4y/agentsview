@@ -11,7 +11,7 @@
   import { codexCloudStatusLine } from "../../utils/codexCloudStatus.js";
   import { ActivityIcon } from "../../icons.js";
   import {
-    formatNumber,
+    formatCount,
     formatRelativeTime,
     formatTimestamp,
   } from "../../utils/format.js";
@@ -75,6 +75,9 @@
   let canRebuildArchive = $derived(!sync.syncing && !sync.readOnly && !sync.archiveOnly);
 
   let showSyncError = $derived(!sync.syncing && sync.lastSyncError !== null);
+  let showArchiveNotice = $derived(
+    sync.archiveStale || sync.syncPending || sync.upgradePending || sync.writesPaused,
+  );
 
   onMount(() => {
     const interval = window.setInterval(() => {
@@ -105,17 +108,17 @@
       <span class="counts">
         <span>{m.status_bar_sessions({
           count: sync.stats.session_count,
-          countLabel: formatNumber(sync.stats.session_count),
+          countLabel: formatCount(sync.stats.session_count),
         })}</span>
         <span class="sep">&middot;</span>
         <span>{m.status_bar_messages({
           count: sync.stats.message_count,
-          countLabel: formatNumber(sync.stats.message_count),
+          countLabel: formatCount(sync.stats.message_count),
         })}</span>
         <span class="sep">&middot;</span>
         <span>{m.status_bar_projects({
           count: sync.stats.project_count,
-          countLabel: formatNumber(sync.stats.project_count),
+          countLabel: formatCount(sync.stats.project_count),
         })}</span>
       </span>
     {/if}
@@ -127,7 +130,6 @@
       class:active={perf.panelOpen}
       onclick={() => perf.togglePanel()}
       title={m.status_bar_open_performance_debug()}
-      aria-label={m.status_bar_open_performance_debug()}
     >
       <ActivityIcon size="12" strokeWidth="2" aria-hidden="true" />
       <span>{m.status_bar_perf()}</span>
@@ -140,6 +142,16 @@
         title={m.status_bar_remote_unreachable_title()}
       >
         {m.status_bar_remote_unreachable()}
+      </button>
+      <span class="sep">&middot;</span>
+    {/if}
+    {#if sync.statusError}
+      <button
+        class="backend-warn"
+        onclick={() => void sync.retryStatus()}
+        title={sync.statusError}
+      >
+        {m.status_bar_status_unavailable()}
       </button>
       <span class="sep">&middot;</span>
     {/if}
@@ -218,7 +230,7 @@
         {m.status_bar_version_mismatch()}
       </button>
     {/if}
-    {#if sync.archiveStale || sync.syncPending}
+    {#if showArchiveNotice}
       {#if sync.versionMismatch}<span class="sep">&middot;</span>{/if}
       {#if sync.archiveStale && sync.syncing && sync.progress?.resync}
         <span class="archive-warn" role="status">{m.status_bar_archive_rebuilding()}</span>
@@ -226,29 +238,34 @@
         <button class="archive-warn archive-rebuild" onclick={() => sync.triggerSync()}>
           {m.status_bar_archive_stale_rebuild()}
         </button>
+      {:else if sync.upgradePending}
+        <span class="archive-warn" role="status">{m.status_bar_upgrade_pending()}</span>
+        {#if sync.writesPaused}<span class="sep">&middot;</span><span class="archive-warn" role="status">{m.status_bar_writes_paused()}</span>{/if}
+      {:else if sync.writesPaused}
+        <span class="archive-warn" role="status">{m.status_bar_writes_paused()}</span>
       {:else}
         <span class="archive-warn" role="status">{m.status_bar_archive_stale()}</span>
       {/if}
     {/if}
     {#if showSyncError}
-      {#if sync.versionMismatch || sync.archiveStale || sync.syncPending}<span class="sep">&middot;</span>{/if}
+      {#if sync.versionMismatch || showArchiveNotice}<span class="sep">&middot;</span>{/if}
       <span class="sync-error" role="alert" title={sync.lastSyncError ?? undefined}>
         {m.status_bar_sync_failed()}
       </span>
     {/if}
     {#if progressText}
-      {#if sync.versionMismatch || sync.archiveStale || sync.syncPending || showSyncError}<span class="sep">&middot;</span>{/if}
+      {#if sync.versionMismatch || showArchiveNotice || showSyncError}<span class="sep">&middot;</span>{/if}
       <span class="sync-progress" title={progressTitle ?? undefined}>
         {progressText}
       </span>
     {:else if lastSyncText}
-      {#if sync.versionMismatch || sync.archiveStale || sync.syncPending || showSyncError}<span class="sep">&middot;</span>{/if}
+      {#if sync.versionMismatch || showArchiveNotice || showSyncError}<span class="sep">&middot;</span>{/if}
       <span title={lastSyncTimestamp ?? undefined}>
         {m.status_bar_synced_ago({ time: lastSyncText })}
       </span>
     {/if}
     {#if sync.serverVersion}
-      {#if sync.versionMismatch || sync.archiveStale || sync.syncPending || showSyncError || progressText || sync.lastSync}
+      {#if sync.versionMismatch || showArchiveNotice || showSyncError || progressText || sync.lastSync}
         <span class="sep">&middot;</span>
       {/if}
       <button
@@ -292,8 +309,10 @@
     font-weight: 500;
   }
 
+  /* Plain accent green is about 3:1 on the light status bar; mixing toward
+     primary ink keeps the hue and clears 4.5:1 in both themes. */
   .sync-progress {
-    color: var(--accent-green);
+    color: color-mix(in srgb, var(--accent-green) 65%, var(--text-primary));
   }
 
   .codex-cloud-status {

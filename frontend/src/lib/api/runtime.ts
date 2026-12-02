@@ -1,7 +1,10 @@
+import { isRecord } from "../utils/is-record.js";
+
 export const SERVER_URL_KEY = "agentsview-server-url";
 /** Dispatched on window when this tab changes the selected server. */
 export const SERVER_URL_CHANGE_EVENT = "agentsview:server-url-change";
 const AUTH_TOKEN_KEY = "agentsview-auth-token";
+export const AUTH_TOKEN_CHANGE_EVENT = "agentsview:auth-token-change";
 
 export function getGeneratedBase(): string {
   const server = getServerUrl();
@@ -44,6 +47,7 @@ export function setAuthToken(token: string): void {
   } else {
     localStorage.removeItem(key);
   }
+  window.dispatchEvent(new Event(AUTH_TOKEN_CHANGE_EVENT));
 }
 
 export function isRemoteConnection(): boolean {
@@ -59,6 +63,18 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+}
+
+export class TransportError extends Error {
+  constructor(cause: TypeError) {
+    super(cause.message, { cause });
+    this.name = "TransportError";
+  }
+}
+
+function transportFailure(error: unknown): never {
+  if (!isAbortError(error) && error instanceof TypeError) throw new TransportError(error);
+  throw error;
 }
 
 function generatedHeaders(init?: HeadersInit): Headers {
@@ -100,6 +116,22 @@ function generatedErrorCode(err: unknown): string | undefined {
   return undefined;
 }
 
+/** Returns a string field of a decoded JSON object, or undefined. */
+export function stringField(value: unknown, key: string): string | undefined {
+  const field = isRecord(value) ? value[key] : undefined;
+  return typeof field === "string" ? field : undefined;
+}
+
+/**
+ * Parses a JSON body that the daemon wrote for a response or stream event
+ * whose shape the OpenAPI contract declares. The generated types come from
+ * that contract, so this is the one place the client takes the daemon's
+ * word for a payload's shape instead of checking it.
+ */
+export function parseContractJson<T>(text: string): T {
+  return JSON.parse(text) as T;
+}
+
 export type ApiRequestOptions = RequestInit & {
   baseUrl?: string;
 };
@@ -109,10 +141,12 @@ export async function orvalRequest<T extends Response = Response>(
   options: ApiRequestOptions = {},
 ): Promise<T> {
   const { baseUrl, ...init } = options;
-  const response = await fetch(`${baseUrl ?? getGeneratedBase()}${url}`, {
+  const requestUrl = `${baseUrl ?? getGeneratedBase()}${url}`;
+  const requestOptions = {
     ...init,
     headers: baseUrl === undefined ? generatedHeaders(init.headers) : init.headers,
-  });
+  };
+  const response = await fetch(requestUrl, requestOptions).catch(transportFailure);
   if (response.ok) return response as T;
 
   const body = await response.text().catch(() => "");
@@ -158,11 +192,11 @@ export async function orvalFetch<T>(url: string, options: ApiRequestOptions): Pr
   const headersAt = performance.now();
   if ([204, 205, 304].includes(response.status)) return undefined as T;
 
-  const body = await response.text();
+  const body = await response.text().catch(transportFailure);
   const bodyAt = performance.now();
   if (!body) return undefined as T;
   if (response.headers.get("Content-Type")?.includes("json")) {
-    const data: T = JSON.parse(body);
+    const data = parseContractJson<T>(body);
     attachResponseTiming(data, { sentAt, headersAt, bodyAt });
     return data;
   }
@@ -184,4 +218,12 @@ export function isAbortError(err: unknown): boolean {
     name?: unknown;
   };
   return candidate.name === "AbortError";
+}
+
+// A network failure or 5xx answer may succeed on a later try.
+export function isTransient(err: unknown): boolean {
+  return (
+    err instanceof TransportError ||
+    (err instanceof ApiError && err.status >= 500 && err.status < 600)
+  );
 }

@@ -21,7 +21,10 @@ import (
 	"go.kenn.io/agentsview/internal/parser"
 )
 
-const sessionExportOrder = "last_activity_at DESC, id ASC"
+const (
+	sessionExportOrder   = "last_activity_at DESC, id ASC"
+	sessionExportIDOrder = "id ASC"
+)
 
 const (
 	sessionExportActivityTable = "_export_activity_sort"
@@ -46,8 +49,9 @@ var (
 )
 
 type SessionExportOptions struct {
-	Filter SessionFilter
-	Cursor string
+	SchemaVersion int
+	Filter        SessionFilter
+	Cursor        string
 	// UseCursorFilter resumes with the cursor's embedded filter instead of
 	// requiring Filter to repeat it. CLI callers set this after flag validation.
 	UseCursorFilter bool
@@ -131,6 +135,7 @@ type SessionExportWorktree struct {
 }
 
 type sessionExportCursorPayload struct {
+	SchemaVersion    int                        `json:"schema_version,omitzero"`
 	DatabaseID       string                     `json:"database_id"`
 	Filters          sessionExportCursorFilters `json:"filters"`
 	Order            string                     `json:"order"`
@@ -186,7 +191,6 @@ type sessionExportUsageAccum struct {
 	authoritativeCost        *money.Money
 	contributing             bool
 	allPriced                bool
-	seen                     map[activity.UsageDedupToken]struct{}
 }
 
 type sessionExportModelUsageAccum struct {
@@ -303,6 +307,16 @@ func (db *DB) exportSessionSummariesTx(
 	if opts.Format == "" {
 		opts.Format = "json"
 	}
+	if opts.SchemaVersion == 0 {
+		opts.SchemaVersion = export.SessionSummarySchemaVersion
+	}
+	if opts.SchemaVersion != export.SessionSummarySchemaVersion && opts.SchemaVersion != export.SessionSummaryIDOrderSchemaVersion {
+		return SessionExportResult{}, fmt.Errorf("unsupported session export schema version: %d", opts.SchemaVersion)
+	}
+	order := sessionExportOrder
+	if opts.SchemaVersion == export.SessionSummaryIDOrderSchemaVersion {
+		order = sessionExportIDOrder
+	}
 	opts.Filter = canonicalSessionExportFilter(opts.Filter)
 
 	filters := sessionExportFilters(opts.Filter)
@@ -314,10 +328,16 @@ func (db *DB) exportSessionSummariesTx(
 		if err != nil {
 			return SessionExportResult{}, err
 		}
-		if cursor.Order != sessionExportOrder {
+		switch cursor.Order {
+		case sessionExportOrder:
+			opts.SchemaVersion = export.SessionSummarySchemaVersion
+		case sessionExportIDOrder:
+			opts.SchemaVersion = export.SessionSummaryIDOrderSchemaVersion
+		default:
 			return SessionExportResult{}, fmt.Errorf(
 				"%w: order changed", ErrSessionExportCursorConflict)
 		}
+		order = cursor.Order
 		if opts.UseCursorFilter {
 			opts.Filter = sessionExportFilterFromCursor(cursor.Filters)
 			filters = cursor.Filters
@@ -359,16 +379,14 @@ func (db *DB) exportSessionSummariesTx(
 	watermark := cursor.Watermark
 	watermarkSort := cursor.WatermarkSort
 	if watermark == "" {
-		watermark, watermarkSort, err = db.sessionExportWatermarkFrom(
-			ctx, tx, where, args, activitySource,
-		)
+		watermark, watermarkSort, err = db.sessionExportWatermarkFrom(ctx, tx, where, args, activitySource, order)
 		if err != nil {
 			return SessionExportResult{}, err
 		}
 	}
 	if watermark == "" {
 		return SessionExportResult{
-			SchemaVersion: export.SessionSummarySchemaVersion,
+			SchemaVersion: opts.SchemaVersion,
 			ArchiveID:     archiveID,
 			DatabaseID:    databaseID,
 			Rows:          []SessionSummaryRow{},
@@ -403,6 +421,9 @@ func (db *DB) exportSessionSummariesTx(
 		}
 	}
 
+	if order == sessionExportIDOrder {
+		cursor.Order, cursor.Watermark = order, watermark
+	}
 	rows, err := db.querySessionExportRowsFrom(
 		ctx, tx, where, args, watermarkSort, cursor, opts.Limit,
 		activitySource,
@@ -418,7 +439,7 @@ func (db *DB) exportSessionSummariesTx(
 		last := resultRows[len(resultRows)-1]
 		var snapshotCount, prefixCount int
 		var snapshotDigest, prefixDigest string
-		if cursorIntegrity {
+		if cursorIntegrity && order == sessionExportOrder {
 			snapshotCount, snapshotDigest, err = db.sessionExportSnapshotFingerprint(
 				ctx, tx, where, args, watermarkSort)
 			if err != nil {
@@ -430,10 +451,15 @@ func (db *DB) exportSessionSummariesTx(
 				return SessionExportResult{}, err
 			}
 		}
+		cursorVersion := 0
+		if order == sessionExportIDOrder {
+			cursorVersion = opts.SchemaVersion
+		}
 		next = db.encodeSessionExportCursor(sessionExportCursorPayload{
+			SchemaVersion:    cursorVersion,
 			DatabaseID:       databaseID,
 			Filters:          filters,
-			Order:            sessionExportOrder,
+			Order:            order,
 			Watermark:        watermark,
 			WatermarkSort:    watermarkSort,
 			LastActivityAt:   last.LastActivityAt,
@@ -505,7 +531,7 @@ func (db *DB) exportSessionSummariesTx(
 		}
 	}
 	return SessionExportResult{
-		SchemaVersion: export.SessionSummarySchemaVersion,
+		SchemaVersion: opts.SchemaVersion,
 		ArchiveID:     archiveID,
 		DatabaseID:    databaseID,
 		Rows:          resultRows,
@@ -577,7 +603,7 @@ func (db *DB) resolveSessionExportFilter(
 	if err != nil {
 		return SessionFilter{}, err
 	}
-	if cursor.Order != sessionExportOrder {
+	if cursor.Order != sessionExportOrder && cursor.Order != sessionExportIDOrder {
 		return SessionFilter{}, fmt.Errorf(
 			"%w: order changed", ErrSessionExportCursorConflict)
 	}
@@ -646,7 +672,11 @@ func sessionExportWatermarkQuery(
 	source sessionExportActivitySource,
 	where string,
 	args []any,
+	order string,
 ) (string, []any) {
+	if order == sessionExportIDOrder {
+		return `SELECT COALESCE(MAX(created_at), ''), 0 FROM sessions`, nil
+	}
 	if source.materialized {
 		return `SELECT last_activity_at, last_activity_sort
 		FROM ` + sessionExportActivityTable + ` INDEXED BY ` +
@@ -668,8 +698,9 @@ func (db *DB) sessionExportWatermarkFrom(
 	where string,
 	args []any,
 	source sessionExportActivitySource,
+	order string,
 ) (string, float64, error) {
-	query, queryArgs := sessionExportWatermarkQuery(source, where, args)
+	query, queryArgs := sessionExportWatermarkQuery(source, where, args, order)
 	if source.observe != nil {
 		source.observe(query, append([]any(nil), queryArgs...))
 	}
@@ -816,6 +847,11 @@ func sessionExportRowsQuery(
 		queryArgs = append(queryArgs,
 			cursor.LastActivitySort, cursor.LastActivitySort, cursor.LastID)
 	}
+	if cursor.Order == sessionExportIDOrder {
+		cursorWhere = where + " AND sessions.created_at <= ? AND sessions.id > ?"
+		queryArgs = append(append([]any{}, args...), cursor.Watermark, cursor.LastID)
+		orderBy = "sessions.id ASC"
+	}
 	queryArgs = append(queryArgs, limit+1)
 	query := `
 SELECT
@@ -837,8 +873,8 @@ SELECT
 	 FROM messages m
 	 WHERE m.session_id = sessions.id
 	   AND m.role = 'assistant'
-	   AND COALESCE(m.is_system, 0) = 0) AS assistant_message_count,
-	COALESCE(sessions.is_automated, 0) AS is_automated,
+	   AND m.is_system = 0) AS assistant_message_count,
+	sessions.is_automated AS is_automated,
 	sessions.parent_session_id,
 	sessions.relationship_type,
 	sessions.total_output_tokens,
@@ -946,17 +982,63 @@ func (db *DB) attachSessionExportUsage(
 	for i := range rows {
 		accum[rows[i].ID] = newSessionExportUsageAccum()
 	}
-
-	query, args := sessionExportUsageQuery(sessionExportIDs(rows))
-	usageRows, err := querySessionExportUsageRows(ctx, q, query, args)
-	if err != nil {
+	if err := forEachSessionUsageCredit(ctx, q, sessionExportIDs(rows), resolver,
+		func(credit sessionUsageCredit) error {
+			a, ok := accum[credit.owner]
+			if !ok {
+				return nil
+			}
+			return a.add(credit)
+		}); err != nil {
 		return nil, err
 	}
-	peers, err := sessionExportClaudeSnapshotPeers(
-		ctx, q, usageRows, sessionExportIDs(rows),
-	)
+	for i := range rows {
+		if a, ok := accum[rows[i].ID]; ok {
+			rows[i].ModelUsage = a.modelUsage()
+		}
+	}
+	block, err := resolver.BuildBlock()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("building pricing block: %w", err)
+	}
+	return &block, nil
+}
+
+// sessionUsageCredit is one deduplicated, priced usage row and the session
+// whose totals it counts toward. Claude snapshot peers can credit a row to a
+// session other than the one that stored it.
+type sessionUsageCredit struct {
+	owner                    string
+	row                      usageScanRow
+	inputTokens              int
+	outputTokens             int
+	cacheCreationInputTokens int
+	cacheReadInputTokens     int
+	reasoningTokens          int
+	cost                     money.Money
+	priced                   bool
+	contributes              bool
+	// reported is set when the row's own cost was used.
+	reported bool
+	// authoritative is a reported session total that replaces every
+	// computed row cost of the owner.
+	authoritative *money.Money
+}
+
+// forEachSessionUsageCredit applies session export's usage deduplication and
+// pricing to the given sessions and passes each surviving row to fn.
+func forEachSessionUsageCredit(
+	ctx context.Context, q sessionExportQuerier, sessionIDs []string,
+	resolver *export.PricingResolver, fn func(sessionUsageCredit) error,
+) error {
+	query, args := sessionExportUsageQuery(sessionIDs)
+	usageRows, err := querySessionExportUsageRows(ctx, q, query, args)
+	if err != nil {
+		return err
+	}
+	peers, err := sessionExportClaudeSnapshotPeers(ctx, q, usageRows, sessionIDs)
+	if err != nil {
+		return err
 	}
 	usageRows = append(usageRows, peers...)
 
@@ -972,87 +1054,107 @@ func (db *DB) attachSessionExportUsage(
 			Timestamp:         r.ts,
 			MessageOrdinal:    ordinal,
 			OutputTokens:      outputTok,
-			WebSearchRequests: usageRowWebSearchRequests(r.usageSource, r.tokenJSON),
+			WebSearchRequests: scanRowWebSearchRequests(r),
 			ClaudeMessageID:   r.claudeMessageID,
 			ClaudeRequestID:   r.claudeRequestID,
 		}
 	}
 	snapshotMask, snapshotAttribution, snapshotWebSearchRequests := activity.ClaudeSnapshotSurvivorSelection(snapshotRows)
+	seen := make(map[string]map[activity.UsageDedupToken]struct{}, len(sessionIDs))
+	for _, id := range sessionIDs {
+		seen[id] = make(map[activity.UsageDedupToken]struct{})
+	}
 	for i, r := range usageRows {
 		if !snapshotMask[i] {
 			continue
 		}
-		a := accum[snapshotAttribution[i]]
-		if a == nil {
+		owner := snapshotAttribution[i]
+		ownerSeen, ok := seen[owner]
+		if !ok {
 			continue
 		}
-		if !activity.KeepSessionUsageRow(a.seen, r.UsageIdentity()) {
+		if !activity.KeepSessionUsageRow(ownerSeen, r.UsageIdentity()) {
 			continue
 		}
-		inputTok, outputTok, cacheCrTok, cacheRdTok, reasoningTok := sessionExportUsageTokens(r)
+		credit := sessionUsageCredit{owner: owner, row: r}
+		credit.inputTokens, credit.outputTokens, credit.cacheCreationInputTokens,
+			credit.cacheReadInputTokens, credit.reasoningTokens = sessionExportUsageTokens(r)
 		costRow := r
-		authoritative := r.costSource == CopilotReportedCostSource &&
-			r.cost.Valid
-		if authoritative {
-			v := money.Money{Microdollars: r.cost.Int64}
-			a.authoritativeCost = &v
+		if r.costSource == CopilotReportedCostSource && r.cost.Valid {
+			credit.authoritative = &money.Money{Microdollars: r.cost.Int64}
 			costRow.cost = sql.NullInt64{}
 			resolver.RecordUnattributedReported()
 		}
-		cost, priced, contributes, priceErr := sessionRowCostWithWebSearchRequests(
+		costRow.cost = ReportedCostForPricing(costRow.cost, costRow.costStatus,
+			catalogPricesAt(resolver, costRow.model, costRow.pricingTS))
+		credit.cost, credit.priced, credit.contributes, err = sessionRowCostWithWebSearchRequests(
 			costRow, snapshotWebSearchRequests[i], resolver)
-		if priceErr != nil {
-			return nil, priceErr
+		if err != nil {
+			return err
 		}
-		if !contributes {
-			continue
-		}
-		a.contributing = true
-		a.models[r.model] = struct{}{}
-		a.inputTokens += inputTok
-		a.outputTokens += outputTok
-		a.cacheCreationInputTokens += cacheCrTok
-		a.cacheReadInputTokens += cacheRdTok
-		a.reasoningTokens += reasoningTok
-		if priced {
-			a.cost, priceErr = money.Add(a.cost, cost)
-			if priceErr != nil {
-				return nil, fmt.Errorf(
-					"summing session export cost: %w", priceErr)
-			}
-		} else {
-			a.allPriced = false
-		}
-		ma := a.byModel[r.model]
-		if ma == nil {
-			ma = &sessionExportModelUsageAccum{allPriced: true}
-			a.byModel[r.model] = ma
-		}
-		ma.contributing = true
-		ma.inputTokens += inputTok
-		ma.outputTokens += outputTok
-		ma.cacheCreationInputTokens += cacheCrTok
-		ma.cacheReadInputTokens += cacheRdTok
-		ma.reasoningTokens += reasoningTok
-		if costRow.cost.Valid {
-			ma.reported = true
-		} else {
-			ma.computed = true
-		}
-		if priced {
-			ma.cost, priceErr = money.Add(ma.cost, cost)
-			if priceErr != nil {
-				return nil, fmt.Errorf(
-					"summing session export model cost: %w", priceErr)
-			}
-		} else {
-			ma.allPriced = false
+		credit.reported = costRow.cost.Valid
+		if err := fn(credit); err != nil {
+			return err
 		}
 	}
-	for _, a := range accum {
-		if a == nil || a.authoritativeCost == nil {
-			continue
+	return nil
+}
+
+func (a *sessionExportUsageAccum) add(credit sessionUsageCredit) error {
+	if credit.authoritative != nil {
+		a.authoritativeCost = credit.authoritative
+	}
+	if !credit.contributes {
+		return nil
+	}
+	model := credit.row.model
+	a.contributing = true
+	a.models[model] = struct{}{}
+	a.inputTokens += credit.inputTokens
+	a.outputTokens += credit.outputTokens
+	a.cacheCreationInputTokens += credit.cacheCreationInputTokens
+	a.cacheReadInputTokens += credit.cacheReadInputTokens
+	a.reasoningTokens += credit.reasoningTokens
+	var err error
+	if credit.priced {
+		a.cost, err = money.Add(a.cost, credit.cost)
+		if err != nil {
+			return fmt.Errorf("summing session export cost: %w", err)
 		}
+	} else {
+		a.allPriced = false
+	}
+	ma := a.byModel[model]
+	if ma == nil {
+		ma = &sessionExportModelUsageAccum{allPriced: true}
+		a.byModel[model] = ma
+	}
+	ma.contributing = true
+	ma.inputTokens += credit.inputTokens
+	ma.outputTokens += credit.outputTokens
+	ma.cacheCreationInputTokens += credit.cacheCreationInputTokens
+	ma.cacheReadInputTokens += credit.cacheReadInputTokens
+	ma.reasoningTokens += credit.reasoningTokens
+	if credit.reported {
+		ma.reported = true
+	} else {
+		ma.computed = true
+	}
+	if credit.priced {
+		ma.cost, err = money.Add(ma.cost, credit.cost)
+		if err != nil {
+			return fmt.Errorf("summing session export model cost: %w", err)
+		}
+	} else {
+		ma.allPriced = false
+	}
+	return nil
+}
+
+// modelUsage settles a reported session total across models and returns the
+// session's usage summary.
+func (a *sessionExportUsageAccum) modelUsage() *SessionModelUsage {
+	if a.authoritativeCost != nil {
 		type modelAllocation struct {
 			model string
 			usage *sessionExportModelUsageAccum
@@ -1078,29 +1180,17 @@ func (db *DB) attachSessionExportUsage(
 		a.cost = *a.authoritativeCost
 		a.allPriced = true
 	}
-
-	for i := range rows {
-		a := accum[rows[i].ID]
-		if a == nil {
-			continue
-		}
-		rows[i].ModelUsage = &SessionModelUsage{
-			Models:                   SortedKeys(a.models),
-			InputTokens:              a.inputTokens,
-			OutputTokens:             a.outputTokens,
-			CacheCreationInputTokens: a.cacheCreationInputTokens,
-			CacheReadInputTokens:     a.cacheReadInputTokens,
-			ReasoningTokens:          a.reasoningTokens,
-			Cost:                     a.cost,
-			HasCost:                  a.authoritativeCost != nil || (a.contributing && a.allPriced),
-			ByModel:                  sessionExportModelUsageBreakdowns(a.byModel),
-		}
+	return &SessionModelUsage{
+		Models:                   SortedKeys(a.models),
+		InputTokens:              a.inputTokens,
+		OutputTokens:             a.outputTokens,
+		CacheCreationInputTokens: a.cacheCreationInputTokens,
+		CacheReadInputTokens:     a.cacheReadInputTokens,
+		ReasoningTokens:          a.reasoningTokens,
+		Cost:                     a.cost,
+		HasCost:                  a.authoritativeCost != nil || (a.contributing && a.allPriced),
+		ByModel:                  sessionExportModelUsageBreakdowns(a.byModel),
 	}
-	block, err := resolver.BuildBlock()
-	if err != nil {
-		return nil, fmt.Errorf("building pricing block: %w", err)
-	}
-	return &block, nil
 }
 
 func sessionExportUsageQuery(sessionIDs []string) (string, []any) {
@@ -1151,7 +1241,7 @@ func sessionExportClaudeSnapshotPeers(
 	}
 	keySet := make(map[snapshotKey]struct{})
 	for _, row := range pageRows {
-		if row.claudeMessageID == "" || row.claudeRequestID == "" {
+		if row.claudeMessageID == "" {
 			continue
 		}
 		keySet[snapshotKey{
@@ -1186,7 +1276,7 @@ func sessionExportClaudeSnapshotPeers(
 		}
 		rowsSQL := usageRowsSQLWithWhere(
 			usageMessageEligibility+
-				" AND m.claude_message_id != '' AND m.claude_request_id != ''"+
+				" AND m.claude_message_id != ''"+
 				" AND (m.claude_message_id, m.claude_request_id) IN (VALUES "+
 				strings.Join(tuples, ", ")+")",
 			usageEventEligibility+" AND 1 = 0")
@@ -1211,7 +1301,7 @@ func sessionExportUsageTokens(
 	r usageScanRow,
 ) (inputTok, outputTok, cacheCrTok, cacheRdTok, reasoningTok int) {
 	if r.usageSource == "message" {
-		return clampedUsageTokenCountersWithReasoning(r.tokenJSON)
+		return clampedUsageTokenCountersWithReasoning(r.tokenUsage())
 	}
 	inputTok, outputTok, cacheCrTok, cacheRdTok = UsageEventRowTokens(
 		r.usageSource,
@@ -1354,6 +1444,9 @@ func (db *DB) decodeSessionExportCursor(
 	if !hmac.Equal(sig, mac.Sum(nil)) {
 		return sessionExportCursorPayload{},
 			fmt.Errorf("%w: signature mismatch", ErrInvalidCursor)
+	}
+	if (payload.Order == sessionExportOrder && payload.SchemaVersion != 0) || (payload.Order == sessionExportIDOrder && payload.SchemaVersion != export.SessionSummaryIDOrderSchemaVersion) {
+		return sessionExportCursorPayload{}, fmt.Errorf("%w: unsupported cursor version", ErrSessionExportCursorConflict)
 	}
 	return payload, nil
 }
@@ -1536,7 +1629,6 @@ func newSessionExportUsageAccum() *sessionExportUsageAccum {
 		models:    make(map[string]struct{}),
 		byModel:   make(map[string]*sessionExportModelUsageAccum),
 		allPriced: true,
-		seen:      make(map[activity.UsageDedupToken]struct{}),
 	}
 }
 

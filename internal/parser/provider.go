@@ -17,6 +17,7 @@ const (
 	ProviderFeatureWatchRoots           = "watch roots"
 	ProviderFeatureActivityHints        = "activity hints"
 	ProviderFeatureChangedPathRelevance = "changed path relevance"
+	ProviderFeatureScopedDiscovery      = "scoped discovery"
 )
 
 // ErrUnsupportedProviderFeature identifies optional provider behavior that is
@@ -110,12 +111,18 @@ type StoredFingerprintProvider interface {
 }
 
 // ParseSourceSizer reports all bytes a full parse may read, including companion
-// sources. A negative size means unknown. It affects memory admission and
-// staging, never stored fingerprints or offsets. Providers without this
-// capability use the discovered source's size.
+// sources. A negative size means unknown. Returning ErrUseDefaultParseSourceSize
+// defers to the engine's default discovered-source sizing (for example, shared
+// SQLite container member-share estimates on hybrid providers). It affects
+// memory admission and staging, never stored fingerprints or offsets. Providers
+// without this capability use the discovered source's size.
 type ParseSourceSizer interface {
 	ParseSourceSize(context.Context, SourceRef) (int64, error)
 }
+
+// ErrUseDefaultParseSourceSize tells callers of ParseSourceSizer to keep the
+// engine's default discovered-source size estimate for this source.
+var ErrUseDefaultParseSourceSize = errors.New("use default parse source size")
 
 // SourceFingerprints, and normalized ParseResults without knowing whether the
 // backing data is a file, virtual DB row, sidecar set, remote canonical path, or
@@ -232,6 +239,8 @@ type ReconciliationSourceStateProvider interface {
 type ReconciliationSourceRank struct {
 	Class   int64
 	Recency int64
+	// TieBreak resolves provider-specific representation preferences after recency.
+	TieBreak int64
 	// Path breaks otherwise equal ranks in favor of the smaller path.
 	// Providers that do not rank by path leave it empty.
 	Path string
@@ -1284,6 +1293,8 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newGrokProviderFactory(def)
 	case AgentGrokBot:
 		return newGrokBotProviderFactory(def)
+	case AgentFactory:
+		return newFactoryProviderFactory(def)
 	case AgentGoose:
 		return newGooseProviderFactory(def)
 	case AgentIflow:
@@ -1292,7 +1303,7 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newGptmeProviderFactory(def)
 	case AgentGemini:
 		return newGeminiProviderFactory(def)
-	case AgentGeminiApps:
+	case AgentGeminiApps, AgentGrokWeb:
 		return newImportOnlyProviderFactory(def)
 	case AgentKimi:
 		return newKimiProviderFactory(def)
@@ -1316,7 +1327,7 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newOpenCodeProviderFactory(def)
 	case AgentOpenCodeReview:
 		return newOpenCodeReviewProviderFactory(def)
-	case AgentOMP, AgentOMO, AgentStepCode:
+	case AgentOMP, AgentOMO, AgentStepCode, AgentDirectAPI:
 		return newPiProviderFactory(def)
 	case AgentOpenClaw:
 		return newOpenClawProviderFactory(def)
@@ -1330,6 +1341,8 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newFxProviderFactory(def)
 	case AgentTau:
 		return newTauProviderFactory(def)
+	case AgentMusePersonal:
+		return newMusePersonalProviderFactory(def)
 	case AgentMuse:
 		return newMuseProviderFactory(def)
 	case AgentPrimeAgent:

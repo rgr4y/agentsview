@@ -53,6 +53,7 @@ func applyIDPrefixToParsedResult(
 	result.Session.SourceSessionID = applyIDPrefixToID(
 		prefix, result.Session.SourceSessionID,
 	)
+	result.Session.LaunchedRuns = applyIDPrefixToIDs(prefix, result.Session.LaunchedRuns)
 	for i := range result.Messages {
 		for j := range result.Messages[i].ToolCalls {
 			call := &result.Messages[i].ToolCalls[j]
@@ -349,6 +350,11 @@ func (e *Engine) processS3Session(
 		}
 		hydratedToolResults = rewrote
 		sawPersistedToolResults = sawPersisted
+		if file.Agent == parser.AgentClaude {
+			if err := hydrateS3ClaudeSubagentMeta(tmp, file.Path); err != nil {
+				return processResult{err: err, noCacheSkip: true, retentionLease: lease}
+			}
+		}
 	case file.Agent == parser.AgentCodex:
 		configuredRoot := ""
 		if file.ProviderSource != nil {
