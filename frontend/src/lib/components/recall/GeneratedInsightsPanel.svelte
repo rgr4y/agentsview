@@ -11,6 +11,7 @@
     Typeahead,
   } from "@kenn-io/kit-ui";
   import { downloadInsightExport } from "../../api/client.js";
+  import { parseCannedInsightReport } from "../../api/types/cannedInsight.js";
   import { AGENT_NAMES, parseToolEffectivenessReport } from "../../api/types/insights.js";
   import type {
     AgentName,
@@ -31,6 +32,7 @@
   import ProjectTypeahead from "../layout/ProjectTypeahead.svelte";
   import RangePicker from "../shared/RangePicker.svelte";
   import { InfoIcon, SparklesIcon } from "../../icons.js";
+  import CannedRecommendationReport from "./CannedRecommendationReport.svelte";
   import ToolEffectivenessReport from "./ToolEffectivenessReport.svelte";
   import {
     resolveRange,
@@ -43,6 +45,11 @@
 
   const selectedToolReport = $derived(
     insights.selectedItem ? parseToolEffectivenessReport(insights.selectedItem) : null,
+  );
+  const selectedCannedReport = $derived(
+    insights.selectedItem?.type === "llm_canned"
+      ? parseCannedInsightReport(insights.selectedItem.structured_json)
+      : null,
   );
   const earliestSession = $derived(sync.stats?.earliest_session ?? null);
   const rangeSelection = $derived(
@@ -380,7 +387,7 @@
             <span>{m.insights_page_optional_focus()}</span>
             <textarea
               value={insights.promptText}
-              maxlength="1200"
+              maxlength="2000"
               rows="2"
               placeholder={m.insights_page_focus_placeholder()}
               oninput={handlePromptChange}
@@ -557,8 +564,12 @@
             </div>
             {#if insights.selectedItem.type === "tool_effectiveness"}
               <ToolEffectivenessReport insight={insights.selectedItem} />
+            {:else if selectedCannedReport}
+              <div class="generated-detail-body">
+                <CannedRecommendationReport report={selectedCannedReport} />
+              </div>
             {:else}
-              <div class="markdown-body" use:loadAssetImages={insights.selectedItem.content}>
+              <div class="generated-detail-body markdown-body" use:loadAssetImages={insights.selectedItem.content}>
                 {@html renderMarkdown(insights.selectedItem.content, {
                   renderUnknownXmlBlocksAsPreformatted: ui.renderUnknownXmlBlocksAsPreformatted,
                 })}
@@ -791,8 +802,11 @@
   }
 
   :global(.generated-detail) article {
+    display: flex;
+    flex-direction: column;
     min-height: 100%;
-    padding: 1rem 1.15rem;
+    max-height: min(72vh, 52rem);
+    padding: 0;
   }
 
   .generated-detail-head {
@@ -800,15 +814,36 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    flex-shrink: 0;
+    padding: 0.95rem 1.15rem 0.85rem;
+    border-bottom: 1px solid var(--border-muted);
+    background: var(--bg-surface);
   }
 
-  .generated-meta,
-  .generated-actions {
+  .generated-detail-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 1rem 1.15rem 1.25rem;
+  }
+
+  .generated-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.45rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .generated-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    flex-shrink: 0;
+    margin-left: auto;
   }
 
   .generated-badge {
@@ -840,6 +875,30 @@
     line-height: 1.55;
   }
 
+  .markdown-body :global(h1) {
+    margin: 0 0 0.75rem;
+    font-size: 16px;
+  }
+
+  .markdown-body :global(h2) {
+    margin: 1.15rem 0 0.55rem;
+    font-size: 14px;
+  }
+
+  .markdown-body :global(ol),
+  .markdown-body :global(ul) {
+    margin: 0 0 0.75rem;
+    padding-left: 1.2rem;
+  }
+
+  .markdown-body :global(li) {
+    margin: 0.35rem 0;
+  }
+
+  .markdown-body :global(li + li) {
+    margin-top: 0.55rem;
+  }
+
   @media (max-width: 900px) {
     .sessions-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -866,6 +925,11 @@
 
     .generated-detail-head {
       flex-direction: column;
+    }
+
+    .generated-actions {
+      margin-left: 0;
+      width: 100%;
     }
   }
 </style>

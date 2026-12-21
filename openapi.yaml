@@ -6222,6 +6222,103 @@ components:
       required:
         - projects
       type: object
+    PromptSettingsResponse:
+      additionalProperties: false
+      properties:
+        health:
+          $ref: "#/components/schemas/PromptsetHealth"
+        prompts:
+          items:
+            $ref: "#/components/schemas/PromptsetListItem"
+          type: array
+      required:
+        - health
+        - prompts
+      type: object
+    PromptSettingsUpdateRequest:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        reset:
+          items:
+            type: string
+          type: array
+        reset_all:
+          type: boolean
+        text:
+          type: string
+      type: object
+    PromptStoreStatus:
+      additionalProperties: false
+      properties:
+        healthy:
+          type: boolean
+        override_count:
+          format: int64
+          type: integer
+        schema_version:
+          format: int64
+          type: integer
+        warning:
+          type: string
+      required:
+        - healthy
+        - override_count
+        - schema_version
+      type: object
+    PromptsetHealth:
+      additionalProperties: false
+      properties:
+        default_changed:
+          items:
+            type: string
+          type: array
+        healthy:
+          type: boolean
+        override_count:
+          format: int64
+          type: integer
+        schema_version:
+          format: int64
+          type: integer
+        unknown_ids:
+          items:
+            type: string
+          type: array
+        warning:
+          type: string
+      required:
+        - healthy
+        - schema_version
+        - override_count
+      type: object
+    PromptsetListItem:
+      additionalProperties: false
+      properties:
+        based_on_shipped_rev:
+          type: string
+        default:
+          type: string
+        default_changed:
+          type: boolean
+        id:
+          type: string
+        overridden:
+          type: boolean
+        shipped_rev:
+          type: string
+        text:
+          type: string
+        updated_at:
+          type: string
+      required:
+        - id
+        - text
+        - default
+        - shipped_rev
+        - overridden
+      type: object
     PublishResponse:
       additionalProperties: false
       properties:
@@ -8605,6 +8702,8 @@ components:
         port:
           format: int64
           type: integer
+        prompt_store:
+          $ref: "#/components/schemas/PromptStoreStatus"
         read_only:
           type: boolean
         require_auth:
@@ -8663,6 +8762,7 @@ components:
         - read_only
         - restart_supported
         - restart_required
+        - prompt_store
       type: object
     SettingsUpdateRequest:
       additionalProperties: false
@@ -24995,6 +25095,163 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: Update settings
+      tags:
+        - Settings
+  /api/v1/settings/prompts:
+    get:
+      operationId: get-api-v1-settings-prompts
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PromptSettingsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Get insight prompt overrides
+      tags:
+        - Settings
+    put:
+      operationId: put-api-v1-settings-prompts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromptSettingsUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PromptSettingsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Update insight prompt overrides
       tags:
         - Settings
   /api/v1/settings/session-project-assignments/{session_id}:

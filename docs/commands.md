@@ -2555,6 +2555,27 @@ never sent to an explicitly supplied server.
 
 ______________________________________________________________________
 
+### `agentsview prompts`
+
+Inspect and edit sealed Insights prompt overrides in the data directory.
+
+```bash
+agentsview prompts list
+agentsview prompts get <id>
+agentsview prompts set <id> --text <text>
+agentsview prompts reset [id]
+agentsview prompts verify
+agentsview prompts history
+agentsview prompts history restore <name>
+```
+
+`list` and `get` print the effective prompt text after verified overrides.
+`set` rejects unknown IDs, locked contract IDs, empty text, and oversized
+text. `verify` exits nonzero when the store is unhealthy. See
+[Insights prompt store](/docs/configuration/#insights-prompt-store).
+
+______________________________________________________________________
+
 ### `agentsview agent setup`
 
 Install the conversation search skill, a SessionStart hook, and the focused

@@ -3345,5 +3345,16 @@
   "session_toc_search": "Search prompts",
   "session_toc_no_match": "No prompts match",
   "shortcuts_toggle_session_toc": "Jump to a prompt",
-  "session_diagnostics_hide": "Hide diagnostics"
+  "session_diagnostics_hide": "Hide diagnostics",
+  "insights_page_canned_summary": "Summary",
+  "insights_page_canned_recommendations": "Recommendations",
+  "insights_page_canned_risks": "Risks",
+  "insights_page_canned_rationale": "Rationale",
+  "insights_page_canned_impact_effort": "Impact and effort",
+  "insights_page_canned_impact_effort_value": "Impact: {impact}. Effort: {effort}.",
+  "insights_page_canned_actions": "Actions",
+  "insights_page_canned_evidence": "Evidence",
+  "insights_page_canned_confidence": "Confidence: {confidence}",
+  "settings_prompt_store_unhealthy_title": "Insights prompt store is unhealthy",
+  "settings_prompt_store_unhealthy": "Compiled default prompts are in use. {warning}"
 }

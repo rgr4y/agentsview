@@ -3371,5 +3371,16 @@
   "session_toc_search": "Rechercher dans les prompts",
   "session_toc_no_match": "Aucun prompt ne correspond",
   "shortcuts_toggle_session_toc": "Aller à un prompt",
-  "session_diagnostics_hide": "Masquer les diagnostics"
+  "session_diagnostics_hide": "Masquer les diagnostics",
+  "insights_page_canned_summary": "Résumé",
+  "insights_page_canned_recommendations": "Recommandations",
+  "insights_page_canned_risks": "Risques",
+  "insights_page_canned_rationale": "Justification",
+  "insights_page_canned_impact_effort": "Impact et effort",
+  "insights_page_canned_impact_effort_value": "Impact : {impact}. Effort : {effort}.",
+  "insights_page_canned_actions": "Actions",
+  "insights_page_canned_evidence": "Preuves",
+  "insights_page_canned_confidence": "Confiance : {confidence}",
+  "settings_prompt_store_unhealthy_title": "Le magasin d'invites Insights est défaillant",
+  "settings_prompt_store_unhealthy": "Les invites compilées par défaut sont utilisées. {warning}"
 }

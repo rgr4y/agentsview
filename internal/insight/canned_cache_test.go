@@ -24,3 +24,26 @@ func TestCannedCacheKeyIncludesEffectiveGenerationIdentity(t *testing.T) {
 	assert.NotEqual(t, key("claude", "focus", GenerateOptions{Endpoint: &EndpointConfig{Endpoint: "https://one.example/v1", Model: "model-a"}}), key("claude", "focus", GenerateOptions{Endpoint: &EndpointConfig{Endpoint: "https://one.example/v1", Model: "model-b"}}))
 	assert.Equal(t, key("claude", "focus", GenerateOptions{Endpoint: &EndpointConfig{Endpoint: "https://one.example/v1", Model: "model"}}), key("codex", "focus", GenerateOptions{Endpoint: &EndpointConfig{Endpoint: "https://one.example/v1", Model: "model"}}))
 }
+
+func TestCannedCacheKeyIncludesPromptSetHashWhenOverridesExist(t *testing.T) {
+	base, err := CannedCacheKey(
+		CannedPromptMaturityReview,
+		"2026-01-01", "2026-01-31", "project", "claude",
+		"focus", "aggregate", "all", CannedSessionFilters{}, GenerateOptions{},
+	)
+	require.NoError(t, err)
+	same, err := CannedCacheKeyWithPromptSet(
+		CannedPromptMaturityReview,
+		"2026-01-01", "2026-01-31", "project", "claude",
+		"focus", "aggregate", "all", CannedSessionFilters{}, GenerateOptions{}, "",
+	)
+	require.NoError(t, err)
+	changed, err := CannedCacheKeyWithPromptSet(
+		CannedPromptMaturityReview,
+		"2026-01-01", "2026-01-31", "project", "claude",
+		"focus", "aggregate", "all", CannedSessionFilters{}, GenerateOptions{}, "abc123",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, base, same)
+	assert.NotEqual(t, base, changed)
+}

@@ -14,6 +14,7 @@ import (
 	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/friction"
 	"go.kenn.io/agentsview/internal/money"
+	"go.kenn.io/agentsview/internal/promptset"
 	"go.kenn.io/agentsview/internal/stringutil"
 )
 
@@ -64,51 +65,30 @@ var cannedTemplates = map[CannedKind]cannedTemplate{
 	CannedPromptMaturityReview: {
 		ID:      "prompt_maturity_review",
 		Version: "2026-05-26",
-		Title:   "Prompt Maturity Review",
-		Focus: "Review prompt maturity using only the supplied deterministic aggregates and Coach-derived prompt maturity summary. " +
-			"Focus on missing constraints, unclear starts, repeated asks, success criteria, and verification gaps.",
 	},
 	CannedContextSetupReview: {
 		ID:      "context_setup_review",
 		Version: "2026-05-27",
-		Title:   "Context Setup Review",
-		Focus: "Review context setup using only the supplied deterministic aggregates and Coach-derived spec/context signals. " +
-			"Focus on compactions, mid-task context loss, spec-driven starts, missing code context, and context pressure when pressure data is available.",
 	},
 	CannedWorkflowHygieneReview: {
 		ID:      "workflow_hygiene_review",
 		Version: "2026-05-26",
-		Title:   "Workflow Hygiene Review",
-		Focus: "Review workflow hygiene using only the supplied deterministic aggregates and Coach-derived intent/workflow summary. " +
-			"Focus on outcomes, abandonment, retries, repeated workflows, compactions, and sessions likely needing tighter loops.",
 	},
 	CannedToolReliabilityReview: {
 		ID:      "tool_reliability_review",
 		Version: "2026-05-26",
-		Title:   "Tool Reliability Review",
-		Focus: "Diagnose tool reliability using only the supplied deterministic aggregates. " +
-			"Focus on failure signals, retries, edit churn, and likely process or environment causes.",
 	},
 	CannedModelCostReview: {
 		ID:      "model_cost_review",
 		Version: "2026-05-26",
-		Title:   "Model and Cost Hygiene Review",
-		Focus: "Review model and cost hygiene using only the supplied deterministic aggregates. " +
-			"Focus on token mix, cache behavior, expensive sessions, and cost controls.",
 	},
 	CannedInstructionOpportunityReview: {
 		ID:      "instruction_opportunity_review",
 		Version: "2026-05-26",
-		Title:   "Instruction Opportunity Review",
-		Focus: "Suggest instruction, skill, or process improvements using only the supplied deterministic aggregates and Coach-derived repeated workflow clusters. " +
-			"Label every suggestion as a draft opportunity, not a confirmed policy or installed skill.",
 	},
 	CannedFrictionReview: {
 		ID:      "friction_review",
 		Version: "2026-09-22",
-		Title:   "Friction Review",
-		Focus: "Summarize one Friction Log digest using only the supplied deterministic digest summary, pattern titles and counts, P0 alerts, and diagnostic groups. " +
-			"Focus on which friction patterns recur, which tools fail across sessions, and which process, instruction, or environment changes would reduce them.",
 	},
 }
 
@@ -278,7 +258,12 @@ type CannedProvenance struct {
 
 func CannedTemplate(kind CannedKind) (cannedTemplate, bool) {
 	t, ok := cannedTemplates[kind]
-	return t, ok
+	if !ok {
+		return t, false
+	}
+	t.Title = promptset.Default(promptset.CannedTitleID(string(kind)))
+	t.Focus = promptset.Default(promptset.CannedFocusID(string(kind)))
+	return t, true
 }
 
 // cannedModelInput is the JSON the model sees and the aggregate hash covers.
@@ -324,6 +309,22 @@ func CannedCacheKey(
 	filters CannedSessionFilters,
 	generation GenerateOptions,
 ) (string, error) {
+	return CannedCacheKeyWithPromptSet(
+		kind, dateFrom, dateTo, project, requestedAgent, focus, aggregateHash,
+		automatedScope, filters, generation, "",
+	)
+}
+
+// CannedCacheKeyWithPromptSet includes the effective prompt-set hash when
+// overrides exist. An empty promptSetHash leaves default cache keys unchanged.
+func CannedCacheKeyWithPromptSet(
+	kind CannedKind,
+	dateFrom, dateTo, project, requestedAgent, focus, aggregateHash string,
+	automatedScope string,
+	filters CannedSessionFilters,
+	generation GenerateOptions,
+	promptSetHash string,
+) (string, error) {
 	t, ok := CannedTemplate(kind)
 	if !ok {
 		return "", fmt.Errorf("unknown canned insight kind: %s", kind)
@@ -366,6 +367,9 @@ func CannedCacheKey(
 		"generation_model":         generationModel,
 		"generation_endpoint_hash": generationEndpointHash,
 	}
+	if promptSetHash != "" {
+		input["prompt_set_hash"] = promptSetHash
+	}
 	data, err := canonicalJSON(input)
 	if err != nil {
 		return "", err
@@ -375,6 +379,16 @@ func CannedCacheKey(
 }
 
 func BuildCannedPrompt(
+	payload CannedAggregatePayload,
+	aggregateHash string,
+) (string, error) {
+	return BuildCannedPromptWith(promptset.Defaults(), payload, aggregateHash)
+}
+
+// BuildCannedPromptWith builds a canned prompt from the supplied prompt set.
+// JSON shape, evidence-ref rules, and score-contract sentences stay compiled.
+func BuildCannedPromptWith(
+	prompts promptset.Set,
 	payload CannedAggregatePayload,
 	aggregateHash string,
 ) (string, error) {
@@ -388,13 +402,12 @@ func BuildCannedPrompt(
 	}
 
 	var b strings.Builder
-	b.WriteString("You are generating an opt-in AI recommendation for agentsview.\n")
-	b.WriteString("Use only the deterministic aggregate JSON supplied below. ")
-	b.WriteString("Do not inspect or infer from raw transcripts. ")
+	b.WriteString(prompts.Text(promptset.IDCannedIntro))
+	b.WriteString(prompts.Text(promptset.IDCannedScope))
 	b.WriteString("Do not recalculate, override, or propose changes to canonical health scores or signal rows. ")
 	b.WriteString("Output JSON only, with no markdown fences or prose outside JSON.\n\n")
 	b.WriteString("Template: ")
-	b.WriteString(t.Title)
+	b.WriteString(prompts.Text(promptset.CannedTitleID(string(payload.Kind))))
 	b.WriteString("\nTemplate ID: ")
 	b.WriteString(t.ID)
 	b.WriteString("\nTemplate Version: ")
@@ -404,10 +417,10 @@ func BuildCannedPrompt(
 	b.WriteString("\nAggregate Hash: ")
 	b.WriteString(aggregateHash)
 	b.WriteString("\n\nFocus:\n")
-	b.WriteString(t.Focus)
+	b.WriteString(prompts.Text(promptset.CannedFocusID(string(payload.Kind))))
 	if strings.TrimSpace(payload.Focus) != "" {
 		b.WriteString("\n\nUser focus:\n")
-		b.WriteString("Use this only to prioritize within the fixed template and supplied aggregates: ")
+		b.WriteString(prompts.Text(promptset.IDCannedUserFocus))
 		b.WriteString(strings.TrimSpace(payload.Focus))
 	}
 	b.WriteString("\n\nRequired JSON shape:\n")
@@ -415,14 +428,14 @@ func BuildCannedPrompt(
 	b.WriteString(string(payload.Kind))
 	b.WriteString(`","summary":"...","confidence":"low|medium|high","recommendations":[{"title":"...","rationale":"...","actions":["..."],"evidence_refs":["..."],"impact":"low|medium|high","effort":"low|medium|high"}],"risks":[{"title":"...","explanation":"...","evidence_refs":["..."]}],"evidence_refs":["..."]}`)
 	b.WriteString("\n\nRules:\n")
-	b.WriteString("- Include 1 to 5 recommendations.\n")
-	b.WriteString("- Include at most 4 risks.\n")
+	b.WriteString(prompts.Text(promptset.IDCannedRuleCount))
+	b.WriteString(prompts.Text(promptset.IDCannedRuleRiskCount))
 	b.WriteString("- Every recommendation and risk must cite evidence_refs from the aggregate payload.\n")
 	b.WriteString("- Do not emit evidence refs that are absent from the valid evidence_ref list below.\n")
 	b.WriteString("- Copy evidence_ref IDs exactly; do not invent more specific sub-refs.\n")
-	b.WriteString("- Keep fields concise and action-oriented.\n")
-	b.WriteString("- If evidence is weak or empty, lower confidence and say what deterministic data is missing.\n\n")
-	writeCannedKindRules(&b, payload)
+	b.WriteString(prompts.Text(promptset.IDCannedRuleConcise))
+	b.WriteString(prompts.Text(promptset.IDCannedRuleWeakEvidence))
+	writeCannedKindRules(&b, payload, prompts)
 	b.WriteString("Valid evidence_ref IDs for this request:\n")
 	if len(payload.EvidenceRefs) == 0 {
 		b.WriteString("- aggregate:empty\n")
@@ -442,29 +455,30 @@ func BuildCannedPrompt(
 func writeCannedKindRules(
 	b *strings.Builder,
 	payload CannedAggregatePayload,
+	prompts promptset.Set,
 ) {
 	switch payload.Kind {
 	case CannedContextSetupReview:
 		ctx := payload.Signals.ContextHealth
-		b.WriteString("Context setup template rules:\n")
-		b.WriteString("- Treat context pressure as an optional signal, not a required finding.\n")
+		b.WriteString(prompts.Text(promptset.IDCannedContextHeader))
+		b.WriteString(prompts.Text(promptset.IDCannedContextOptionalPressure))
 		if ctx.SessionsWithContextData == 0 || ctx.AvgContextPressure == nil {
-			b.WriteString("- Context pressure coverage is zero or unavailable for this request; do not make pressure-related recommendations or risks.\n")
-			b.WriteString("- Do not use missing context pressure telemetry as the main recommendation. Prefer compactions, mid-task compactions, missing code context, spec-driven starts, and prompt maturity signals when those aggregates are present.\n")
-			b.WriteString("- If no non-pressure context setup signals are present, set confidence to low and state that deterministic context setup evidence is weak.\n")
+			b.WriteString(prompts.Text(promptset.IDCannedContextPressureUnavailable))
+			b.WriteString(prompts.Text(promptset.IDCannedContextMissingPressure))
+			b.WriteString(prompts.Text(promptset.IDCannedContextWeakEvidence))
 		} else {
-			b.WriteString("- Context pressure coverage is present; pressure conclusions must cite the aggregate pressure fields and stay proportional to the covered session count.\n")
+			b.WriteString(prompts.Text(promptset.IDCannedContextPressurePresent))
 		}
 		b.WriteString("\n")
 	case CannedFrictionReview:
-		b.WriteString("Friction review template rules:\n")
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionHeader))
 		b.WriteString("- Friction findings are deterministic heuristics already computed by agentsview. Do not add, remove, re-classify, or dispute findings, and do not assign severities or scores.\n")
-		b.WriteString("- Do not propose filing, closing, reopening, or editing tracker issues.\n")
-		b.WriteString("- Cite friction:pattern:NN refs for pattern-specific recommendations and friction:p0_alerts for tools failing across sessions.\n")
-		b.WriteString("- frustration (user frustration markers) and interruption (user-interrupted turns) are detector kinds of their own; weigh them like corrections and deferrals respectively.\n")
-		b.WriteString("- Frustration pattern titles are withheld because they quote the user; reason about them from kind and counts only, and never guess their wording.\n")
-		b.WriteString("- diagnostics are failures that tools outside agent sessions reported, grouped by source and message with counts; cite friction:diagnostics for them and never treat them as P0 alerts.\n")
-		b.WriteString("- Prefer recurring patterns (recurring=true) over first-seen ones when their counts are similar.\n\n")
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionNoTracker))
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionCite))
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionKinds))
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionFrustration))
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionDiagnostics))
+		b.WriteString(prompts.Text(promptset.IDCannedFrictionRecurring))
 	default:
 		// Other templates need no context-setup rules.
 	}

@@ -3334,5 +3334,16 @@
   "session_toc_search": "Sorğularda axtar",
   "session_toc_no_match": "Uyğun sorğu yoxdur",
   "shortcuts_toggle_session_toc": "Sorğuya keç",
-  "session_diagnostics_hide": "Diaqnostikanı gizlət"
+  "session_diagnostics_hide": "Diaqnostikanı gizlət",
+  "insights_page_canned_summary": "Xülasə",
+  "insights_page_canned_recommendations": "Tövsiyələr",
+  "insights_page_canned_risks": "Risklər",
+  "insights_page_canned_rationale": "Əsaslandırma",
+  "insights_page_canned_impact_effort": "Təsir və səy",
+  "insights_page_canned_impact_effort_value": "Təsir: {impact}. Səy: {effort}.",
+  "insights_page_canned_actions": "Addımlar",
+  "insights_page_canned_evidence": "Sübut",
+  "insights_page_canned_confidence": "Etibar: {confidence}",
+  "settings_prompt_store_unhealthy_title": "Insights prompt anbarı nasazdır",
+  "settings_prompt_store_unhealthy": "Tərtib edilmiş standart promptlar istifadə olunur. {warning}"
 }

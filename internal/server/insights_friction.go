@@ -162,9 +162,10 @@ func (s *Server) buildFrictionReviewPayload(
 	if err != nil {
 		return insight.CannedAggregatePayload{}, "", "", err
 	}
-	cacheKey, err := insight.CannedCacheKey(
+	cacheKey, err := insight.CannedCacheKeyWithPromptSet(
 		kind, date, date, "", req.Agent, req.Prompt, aggregateHash,
 		filters.AutomatedScope, filters, generationOptions,
+		s.promptSet().Hash(),
 	)
 	if err != nil {
 		return insight.CannedAggregatePayload{}, "", "", err

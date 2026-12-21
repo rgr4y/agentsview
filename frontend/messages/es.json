@@ -3371,5 +3371,16 @@
   "session_toc_search": "Buscar prompts",
   "session_toc_no_match": "Ningún prompt coincide",
   "shortcuts_toggle_session_toc": "Ir a un prompt",
-  "session_diagnostics_hide": "Ocultar diagnósticos"
+  "session_diagnostics_hide": "Ocultar diagnósticos",
+  "insights_page_canned_summary": "Resumen",
+  "insights_page_canned_recommendations": "Recomendaciones",
+  "insights_page_canned_risks": "Riesgos",
+  "insights_page_canned_rationale": "Justificación",
+  "insights_page_canned_impact_effort": "Impacto y esfuerzo",
+  "insights_page_canned_impact_effort_value": "Impacto: {impact}. Esfuerzo: {effort}.",
+  "insights_page_canned_actions": "Acciones",
+  "insights_page_canned_evidence": "Evidencia",
+  "insights_page_canned_confidence": "Confianza: {confidence}",
+  "settings_prompt_store_unhealthy_title": "El almacén de prompts de Insights no está íntegro",
+  "settings_prompt_store_unhealthy": "Se están usando los prompts compilados predeterminados. {warning}"
 }

@@ -31,6 +31,8 @@ func (s *Server) registerSettingsRoutes() {
 
 	s.get(group, "", "Get settings", s.humaGetSettings)
 	s.put(group, "", "Update settings", s.humaUpdateSettings)
+	s.get(group, "/prompts", "Get insight prompt overrides", s.humaGetPromptSettings)
+	s.put(group, "/prompts", "Update insight prompt overrides", s.humaUpdatePromptSettings)
 	s.get(group, "/worktree-mappings", "List worktree mappings", s.humaListWorktreeMappings)
 	s.post(group, "/worktree-mappings", "Create worktree mapping", s.humaCreateWorktreeMapping)
 	s.put(group, "/worktree-mappings/{id}", "Update worktree mapping", s.humaUpdateWorktreeMapping)
@@ -152,6 +154,13 @@ func (s *Server) humaGetSettings(
 		RequireAuth:         s.cfg.RequireAuth,
 		ReadOnly:            s.db.ReadOnly(),
 		RestartSupported:    s.restartSupported(),
+	}
+	health := s.promptSet().Health()
+	resp.PromptStore = promptStoreStatus{
+		Healthy:       health.Healthy,
+		Warning:       health.Warning,
+		OverrideCount: health.OverrideCount,
+		SchemaVersion: health.SchemaVersion,
 	}
 	if active, ok := s.db.(interface {
 		ToolResultImages() config.ToolResultImages

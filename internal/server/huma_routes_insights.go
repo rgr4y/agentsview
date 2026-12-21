@@ -303,10 +303,11 @@ func (s *Server) humaGenerateInsight(
 			evidence insight.ToolEffectivenessEvidence
 			err      error
 		)
+		prompts := s.promptSet()
 		if req.Type == insight.ToolEffectivenessType {
-			prompt, evidence, err = insight.BuildToolEffectivenessPrompt(hctx.Context(), s.db, genReq)
+			prompt, evidence, err = insight.BuildToolEffectivenessPromptWith(hctx.Context(), s.db, genReq, prompts)
 		} else {
-			prompt, err = insight.BuildPrompt(hctx.Context(), s.db, genReq)
+			prompt, err = insight.BuildPromptWith(hctx.Context(), s.db, genReq, prompts)
 		}
 		if errors.Is(err, db.ErrSessionChanged) || errors.Is(err, db.ErrSessionRevisionUnavailable) ||
 			errors.Is(err, insight.ErrNoCitableMessages) ||
@@ -412,7 +413,7 @@ func (s *Server) humaGenerateInsight(
 			}
 			if rejected != nil {
 				enqueueLog(insight.LogEvent{Stream: "stderr", Line: "report failed validation, asking once more: " + rejected.Error()})
-				result, err = s.generateStreamFunc(genCtx, req.Agent, insight.ToolEffectivenessCorrectionPrompt(prompt, rejected), enqueueLog)
+				result, err = s.generateStreamFunc(genCtx, req.Agent, insight.ToolEffectivenessCorrectionPromptWith(s.promptSet(), prompt, rejected), enqueueLog)
 			}
 		}
 		dropped, drained, senderStopped, timedOut := finishLogStream()

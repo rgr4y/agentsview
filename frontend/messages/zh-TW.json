@@ -3223,5 +3223,16 @@
   "session_toc_search": "搜尋提示",
   "session_toc_no_match": "沒有相符的提示",
   "shortcuts_toggle_session_toc": "跳至提示",
-  "session_diagnostics_hide": "隱藏診斷"
+  "session_diagnostics_hide": "隱藏診斷",
+  "insights_page_canned_summary": "摘要",
+  "insights_page_canned_recommendations": "建議",
+  "insights_page_canned_risks": "風險",
+  "insights_page_canned_rationale": "理由",
+  "insights_page_canned_impact_effort": "影響與工作量",
+  "insights_page_canned_impact_effort_value": "影響：{impact}。工作量：{effort}。",
+  "insights_page_canned_actions": "行動",
+  "insights_page_canned_evidence": "證據",
+  "insights_page_canned_confidence": "信心：{confidence}",
+  "settings_prompt_store_unhealthy_title": "洞察提示詞儲存庫不健全",
+  "settings_prompt_store_unhealthy": "正在使用編譯預設提示詞。{warning}"
 }

@@ -32,8 +32,27 @@ environment variable.
 ├── run/             # Windows only: daemon runtime records and locks
 ├── serve.log        # Detached daemon output
 ├── tmp/             # Temporary files, only when the system temp directory is unusable
-└── uploads/         # Uploaded session files
+├── uploads/         # Uploaded session files
+└── prompts/         # Sealed Insights prompt overrides (`store.json`, `store.key`, `history/`)
 ```
+
+## Insights prompt store
+
+Explicit user-triggered Insights read instructional prompt text from compiled
+defaults, then apply sealed overrides from `prompts/` under the data directory.
+Prompt bodies are not stored in `sessions.db` or `config.toml`.
+
+`prompts/store.json` holds only overrides, an independent `schema_version`, and
+an HMAC-SHA256 `mac`. `prompts/store.key` is an app-managed private key.
+`prompts/history/` keeps the previous sealed envelope before each write. Edit
+overrides with `agentsview prompts` or `GET`/`PUT /api/v1/settings/prompts`.
+JSON output schemas, evidence-ref allowlists, citation and score-contract
+sentences, validators, and size limits stay compiled and cannot be overridden.
+
+If the MAC fails, the key is missing or not private, or the store schema is
+newer than this binary, AgentsView ignores override text, uses compiled
+defaults, logs a warning, and reports `prompt_store.healthy = false` on
+`GET /api/v1/settings`. A newer store file is left untouched.
 
 When a command opens a `debug.log` larger than 10 MB, it copies the last 10 MB
 into `debug.log.1` (replacing the older backup) and clears the active log for

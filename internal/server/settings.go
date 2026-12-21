@@ -29,6 +29,14 @@ type settingsResponse struct {
 	ReadOnly            bool                      `json:"read_only"`
 	RestartSupported    bool                      `json:"restart_supported"`
 	RestartRequired     bool                      `json:"restart_required"`
+	PromptStore         promptStoreStatus         `json:"prompt_store"`
+}
+
+type promptStoreStatus struct {
+	Healthy       bool   `json:"healthy"`
+	Warning       string `json:"warning,omitempty"`
+	OverrideCount int    `json:"override_count"`
+	SchemaVersion int    `json:"schema_version"`
 }
 
 type sessionProviderResponse struct {
