@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -157,7 +158,7 @@ func newPromptsVerifyCommand() *cobra.Command {
 			health := store.Load().Health()
 			if !health.Healthy {
 				fmt.Fprintf(cmd.ErrOrStderr(), "unhealthy: %s\n", health.Warning)
-				return withExitCode(fmt.Errorf("prompt store is unhealthy"), 1)
+				return withExitCode(errors.New("prompt store is unhealthy"), 1)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "healthy: %d override(s)\n", health.OverrideCount)
 			return nil

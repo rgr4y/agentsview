@@ -3,6 +3,7 @@ package promptset
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"sort"
 )
 
@@ -198,10 +199,5 @@ func Known(id string) bool {
 
 // Locked reports whether id is a non-overridable contract rail.
 func Locked(id string) bool {
-	for _, locked := range LockedIDs {
-		if locked == id {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(LockedIDs, id)
 }

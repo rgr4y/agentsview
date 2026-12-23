@@ -19,6 +19,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"go.kenn.io/agentsview/internal/requestsign"
+	"go.kenn.io/kit/atomicfile"
 )
 
 const (
@@ -261,7 +262,7 @@ func (s *Store) update(mutate func(map[string]Override) error) error {
 	})
 }
 
-func (s *Store) withLock(fn func() error) error {
+func (s *Store) withLock(fn func() error) (err error) {
 	if err := os.MkdirAll(s.Dir(), 0o700); err != nil {
 		return err
 	}
@@ -269,7 +270,11 @@ func (s *Store) withLock(fn func() error) error {
 	if err := lock.Lock(); err != nil {
 		return err
 	}
-	defer lock.Unlock()
+	defer func() {
+		if unlockErr := lock.Unlock(); unlockErr != nil {
+			err = errors.Join(err, unlockErr)
+		}
+	}()
 	return fn()
 }
 
@@ -422,7 +427,7 @@ func writePrivateFile(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := atomicfile.Replace(tmpName, path); err != nil {
 		return err
 	}
 	dirFile, err := os.Open(dir)

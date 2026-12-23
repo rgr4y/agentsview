@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/v2"
+	"maps"
 	"sort"
 )
 
@@ -63,9 +64,7 @@ func (s Set) Health() Health {
 // Overrides returns a copy of the verified overrides currently in effect.
 func (s Set) Overrides() map[string]Override {
 	out := make(map[string]Override, len(s.overrides))
-	for id, override := range s.overrides {
-		out[id] = override
-	}
+	maps.Copy(out, s.overrides)
 	return out
 }
 
