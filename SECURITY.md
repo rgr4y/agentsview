@@ -78,6 +78,14 @@ risk via documented flags and config.
   have been pasted into an agent session.
 - File permissions follow the user's umask. agentsview does not chmod the data
   directory and does not encrypt at rest.
+- Insights prompt overrides live in `prompts/` under the data directory.
+  `store.json` is an overrides-only envelope sealed with HMAC-SHA256 using
+  `store.key`. Both files are written `0600`, and the key is checked with the
+  same private-file and ACL rules as request-signing secrets. A failed MAC,
+  missing or group-readable key, or newer store schema causes AgentsView to
+  ignore override text and use compiled defaults. This protects against casual
+  tampering of local prompt files. It does not protect against an attacker who
+  can already read the user's private data directory and key.
 - Treat the agentsview data directory with the same care you would treat your
   shell history or your editor's swap files. It is at least as sensitive.
 - Deletion semantics: the UI supports both a soft-delete (trash) and a

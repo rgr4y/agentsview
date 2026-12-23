@@ -136,6 +136,7 @@ func newRootCommand() *cobra.Command {
 	root.AddCommand(newMCPCommand())
 	root.AddCommand(newRecallCommand())
 	root.AddCommand(newInsightCommand())
+	root.AddCommand(newPromptsCommand())
 	root.AddCommand(newKataCommand())
 	root.AddCommand(newFrictionCommand())
 	root.AddCommand(newDiagnosticsCommand())

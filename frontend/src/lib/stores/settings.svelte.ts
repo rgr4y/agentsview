@@ -125,6 +125,8 @@ class SettingsStore {
   restartFailed: boolean = $state(false);
   restartCanRetry: boolean = $state(false);
   frictionEnableServer: string | null = $state(null);
+  promptStoreHealthy: boolean = $state(true);
+  promptStoreWarning: string = $state("");
   private originalInstance = "";
   private restartUncertain = false;
   /** The server the last restart attempt was sent to, kept for rechecks. */
@@ -203,6 +205,8 @@ class SettingsStore {
     this.chartPalette = data.chart_palette;
     this.restartSupported = data.restart_supported === true;
     this.restartRequired = data.restart_required === true;
+    this.promptStoreHealthy = data.prompt_store?.healthy !== false;
+    this.promptStoreWarning = data.prompt_store?.warning ?? "";
     // Fixtures that predate the sync fields leave them out; the Sync
     // panel then marks no choice instead of failing the load.
     this.syncInterval = data.sync_interval ?? "";

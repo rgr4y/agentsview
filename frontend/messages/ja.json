@@ -3294,5 +3294,16 @@
   "session_toc_search": "プロンプトを検索",
   "session_toc_no_match": "一致するプロンプトはありません",
   "shortcuts_toggle_session_toc": "プロンプトへ移動",
-  "session_diagnostics_hide": "診断を非表示"
+  "session_diagnostics_hide": "診断を非表示",
+  "insights_page_canned_summary": "概要",
+  "insights_page_canned_recommendations": "推奨事項",
+  "insights_page_canned_risks": "リスク",
+  "insights_page_canned_rationale": "根拠",
+  "insights_page_canned_impact_effort": "影響と工数",
+  "insights_page_canned_impact_effort_value": "影響: {impact}。工数: {effort}。",
+  "insights_page_canned_actions": "アクション",
+  "insights_page_canned_evidence": "根拠データ",
+  "insights_page_canned_confidence": "確信度: {confidence}",
+  "settings_prompt_store_unhealthy_title": "インサイトのプロンプトストアが異常です",
+  "settings_prompt_store_unhealthy": "コンパイル済みの既定プロンプトを使用しています。{warning}"
 }

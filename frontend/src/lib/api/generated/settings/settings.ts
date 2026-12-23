@@ -11,6 +11,8 @@ import type {
   DeleteApiV1SettingsSessionProjectAssignmentsBySessionIdPathParameters,
   DeleteApiV1SettingsWorktreeMappingsByIdPathParameters,
   GetApiV1SettingsWorktreeMappingsParams,
+  PromptSettingsResponse,
+  PromptSettingsUpdateRequest,
   PutApiV1SettingsSessionProjectAssignmentsBySessionIdPathParameters,
   PutApiV1SettingsWorktreeMappingsByIdPathParameters,
   SessionProjectAssignmentRequest,
@@ -76,6 +78,60 @@ export const putApiV1Settings = async (
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
     body: JSON.stringify(settingsUpdateRequest),
+  });
+};
+
+export const getGetApiV1SettingsPromptsUrl = () => {
+  return `/api/v1/settings/prompts`;
+};
+
+/**
+ * @summary Get insight prompt overrides
+ */
+export const getApiV1SettingsPrompts = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<PromptSettingsResponse> => {
+  return orvalFetch<PromptSettingsResponse>(getGetApiV1SettingsPromptsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getPutApiV1SettingsPromptsUrl = () => {
+  return `/api/v1/settings/prompts`;
+};
+
+/**
+ * @summary Update insight prompt overrides
+ */
+export const putApiV1SettingsPrompts = async (
+  promptSettingsUpdateRequest: PromptSettingsUpdateRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<PromptSettingsResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<PromptSettingsResponse>(getPutApiV1SettingsPromptsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(promptSettingsUpdateRequest),
   });
 };
 

@@ -8,6 +8,7 @@ import (
 
 	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/money"
+	"go.kenn.io/agentsview/internal/promptset"
 	"go.kenn.io/agentsview/internal/stringutil"
 )
 
@@ -36,7 +37,17 @@ func BuildPrompt(
 	database db.Store,
 	req GenerateRequest,
 ) (string, error) {
-	prompt, err := buildPrompt(ctx, database, req)
+	return BuildPromptWith(ctx, database, req, promptset.Defaults())
+}
+
+// BuildPromptWith assembles an insight prompt from the supplied prompt set.
+func BuildPromptWith(
+	ctx context.Context,
+	database db.Store,
+	req GenerateRequest,
+	prompts promptset.Set,
+) (string, error) {
+	prompt, err := buildPrompt(ctx, database, req, prompts)
 	if err == nil && req.MaxPromptBytes > 0 && promptArgSize(prompt) > req.MaxPromptBytes {
 		return "", ErrPromptTooLarge
 	}
@@ -47,9 +58,10 @@ func buildPrompt(
 	ctx context.Context,
 	database db.Store,
 	req GenerateRequest,
+	prompts promptset.Set,
 ) (string, error) {
 	if req.SessionID != "" {
-		return buildSessionPrompt(ctx, database, req)
+		return buildSessionPrompt(ctx, database, req, prompts)
 	}
 	automatedScope := req.AutomatedScope
 	if automatedScope == "" {
@@ -71,7 +83,7 @@ func buildPrompt(
 	}
 
 	var b strings.Builder
-	writeSystemInstruction(&b, req.Type)
+	writeSystemInstruction(&b, req.Type, prompts)
 	if req.DateFrom == req.DateTo {
 		b.WriteString("\n## Date: ")
 		b.WriteString(req.DateFrom)
@@ -161,13 +173,14 @@ func buildSessionPrompt(
 	ctx context.Context,
 	database db.Store,
 	req GenerateRequest,
+	prompts promptset.Set,
 ) (string, error) {
 	in, err := loadSessionPromptInput(ctx, database, req.SessionID)
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
-	writeSystemInstruction(&b, req.Type)
+	writeSystemInstruction(&b, req.Type, prompts)
 	writeSessionBody(&b, req.SessionID, in)
 	writeUserQuery(&b, req.Prompt)
 	return b.String(), nil
@@ -284,26 +297,13 @@ func writeUserQuery(b *strings.Builder, prompt string) {
 	}
 }
 
-func writeSystemInstruction(b *strings.Builder, typ string) {
+func writeSystemInstruction(b *strings.Builder, typ string, prompts promptset.Set) {
 	switch typ {
 	case ToolEffectivenessType:
-		b.WriteString(toolEffectivenessInstruction)
+		b.WriteString(toolEffectivenessInstruction(prompts))
 	case "agent_analysis":
-		b.WriteString(
-			"You are analyzing AI agent sessions. " +
-				"Provide deeper analysis of patterns, " +
-				"effectiveness, and suggestions for " +
-				"improving CLAUDE.md or agent workflows. " +
-				"Focus on actionable insights.\n",
-		)
+		b.WriteString(prompts.Text(promptset.IDAgentAnalysis))
 	default:
-		b.WriteString(
-			"You are summarizing a day of AI agent " +
-				"activity. Provide a concise markdown " +
-				"summary of what was accomplished, " +
-				"key decisions made, and notable " +
-				"patterns. Group by project if multiple " +
-				"projects are present.\n",
-		)
+		b.WriteString(prompts.Text(promptset.IDDailyActivity))
 	}
 }

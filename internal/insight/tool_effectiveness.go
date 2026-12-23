@@ -12,6 +12,7 @@ import (
 	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/ingest"
 	"go.kenn.io/agentsview/internal/parser"
+	"go.kenn.io/agentsview/internal/promptset"
 	"go.kenn.io/agentsview/internal/signals"
 	"go.kenn.io/agentsview/internal/stringutil"
 )
@@ -38,15 +39,15 @@ const (
 	OmissionPreviews   = "previews"
 )
 
-const toolEffectivenessInstruction = "You are assessing how the tool calls in one AI agent session served its task. " +
-	"Reply with only a JSON object of this shape and no other text: " +
-	`{"conclusions":[{"assessment":"helped|did_not_help|unknown","text":"...","ordinals":[N],"calls":[{"ordinal":N,"call_index":I}]}]}. ` +
-	"Each conclusion cites the message ordinals that support it in \"ordinals\", and names the exact call in \"calls\" when a message holds several. " +
-	"Cite only message ordinals and calls that appear in this prompt. " +
-	"An empty result can be useful evidence; a call with status completed and an empty result finished without output, as a silent command does. " +
-	"A successful tool call does not prove the task succeeded. " +
-	"Answer unknown when the evidence is insufficient, including inputs or results marked cut, not retained, or not recorded. " +
-	"Do not assign session cost, tokens, or time to a single tool.\n"
+const toolEffectivenessSchema = `{"conclusions":[{"assessment":"helped|did_not_help|unknown","text":"...","ordinals":[N],"calls":[{"ordinal":N,"call_index":I}]}]}`
+
+func toolEffectivenessInstruction(prompts promptset.Set) string {
+	return prompts.Text(promptset.IDToolEffectivenessIntro) +
+		toolEffectivenessSchema + ". " +
+		prompts.Text(promptset.IDToolEffectivenessCitationLead) +
+		"Cite only message ordinals and calls that appear in this prompt. " +
+		prompts.Text(promptset.IDToolEffectivenessGuidance)
+}
 
 // ToolEvidenceOmission counts one kind of evidence the prompt cut or never
 // had. Each call's own cut is marked beside its evidence, so a long session
@@ -208,6 +209,17 @@ func BuildToolEffectivenessPrompt(
 	database db.Store,
 	req GenerateRequest,
 ) (string, ToolEffectivenessEvidence, error) {
+	return BuildToolEffectivenessPromptWith(ctx, database, req, promptset.Defaults())
+}
+
+// BuildToolEffectivenessPromptWith builds a tool-effectiveness prompt from
+// the supplied prompt set. The JSON schema and citation contract stay compiled.
+func BuildToolEffectivenessPromptWith(
+	ctx context.Context,
+	database db.Store,
+	req GenerateRequest,
+	prompts promptset.Set,
+) (string, ToolEffectivenessEvidence, error) {
 	in, err := loadCheckedSessionPromptInput(ctx, database, req.SessionID)
 	if err != nil {
 		return "", ToolEffectivenessEvidence{SessionID: req.SessionID}, err
@@ -216,7 +228,7 @@ func BuildToolEffectivenessPrompt(
 	step, prevSize := 0, -1
 	limit := req.MaxPromptBytes - toolEffectivenessCorrectionReserve
 	for {
-		prompt, ev, err := buildToolEffectivenessPrompt(req, in, budget)
+		prompt, ev, err := buildToolEffectivenessPrompt(req, in, budget, prompts)
 		if err != nil || req.MaxPromptBytes <= 0 {
 			return prompt, ev, err
 		}
@@ -244,12 +256,13 @@ func buildToolEffectivenessPrompt(
 	req GenerateRequest,
 	in sessionPromptInput,
 	budget int,
+	prompts promptset.Set,
 ) (string, ToolEffectivenessEvidence, error) {
 	ev := ToolEffectivenessEvidence{SessionID: req.SessionID}
 	ev.TranscriptRevision = revisionOf(in.sess)
 	ev.TerminationStatus = terminationOf(in.sess)
 	var b strings.Builder
-	writeSystemInstruction(&b, ToolEffectivenessType)
+	writeSystemInstruction(&b, ToolEffectivenessType, prompts)
 	previews := writeSessionBody(&b, req.SessionID, in)
 
 	ev.sentOrdinals = make(map[int]bool, len(in.msgs))
@@ -597,9 +610,15 @@ const toolEffectivenessCorrectionReserve = 2 << 10
 // ToolEffectivenessCorrectionPrompt asks the model once more after its reply
 // failed validation, naming what was wrong.
 func ToolEffectivenessCorrectionPrompt(prompt string, rejected error) string {
-	return prompt + "\n## Correction\n\nYour previous reply was rejected: " +
+	return ToolEffectivenessCorrectionPromptWith(promptset.Defaults(), prompt, rejected)
+}
+
+// ToolEffectivenessCorrectionPromptWith appends the correction using the
+// supplied prompt set. The rejected error text is inserted by Go.
+func ToolEffectivenessCorrectionPromptWith(prompts promptset.Set, prompt string, rejected error) string {
+	return prompt + prompts.Text(promptset.IDToolCorrectionPrefix) +
 		stringutil.SafeTruncate(rejected.Error(), 512) +
-		"\nReply again with the complete JSON object, corrected.\n"
+		prompts.Text(promptset.IDToolCorrectionSuffix)
 }
 
 // ParseToolEffectivenessReport decodes the model reply after removing one

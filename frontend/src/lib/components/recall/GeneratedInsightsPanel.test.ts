@@ -327,6 +327,45 @@ describe("GeneratedInsightsPanel", () => {
 
     state.store.selectedItem = {
       ...state.store.items[0]!,
+      schema_version: "llm_insight.v1",
+      structured_json: JSON.stringify({
+        schema_version: "llm_insight.v1",
+        kind: "prompt_maturity_review",
+        summary: "Tighten verification.",
+        confidence: "medium",
+        recommendations: [
+          {
+            title: "Define what done looks like",
+            rationale: "Sessions end without a check.",
+            actions: ["Add a verification step"],
+            evidence_refs: ["signals:outcomes"],
+            impact: "high",
+            effort: "low",
+          },
+        ],
+        risks: [
+          {
+            title: "Weak evidence",
+            explanation: "Few scored sessions.",
+            evidence_refs: ["aggregate:empty"],
+          },
+        ],
+        evidence_refs: ["signals:outcomes"],
+      }),
+    } as typeof state.store.selectedItem;
+    component = mount(GeneratedInsightsPanel, { target: document.body });
+    await tick();
+    expect(document.querySelector(".canned-report")?.textContent).toContain(
+      "Define what done looks like",
+    );
+    expect(document.querySelector(".canned-report")?.textContent).toContain(
+      "Tighten verification.",
+    );
+    expect(document.querySelector(".generated-detail .markdown-body")).toBeNull();
+    await unmount(component);
+
+    state.store.selectedItem = {
+      ...state.store.items[0]!,
       type: "tool_effectiveness",
       kind: "",
       content: "saved tool report",

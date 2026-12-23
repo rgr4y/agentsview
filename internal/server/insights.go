@@ -262,7 +262,7 @@ func (s *Server) generateCannedInsight(
 		}
 	}
 
-	prompt, err := insight.BuildCannedPrompt(payload, aggregateHash)
+	prompt, err := insight.BuildCannedPromptWith(s.promptSet(), payload, aggregateHash)
 	if err != nil {
 		log.Printf("canned insight prompt error: %v", err)
 		sendJSON("error", map[string]string{
@@ -514,12 +514,13 @@ func (s *Server) buildCannedPayload(
 	if err != nil {
 		return insight.CannedAggregatePayload{}, "", "", err
 	}
-	cacheKey, err := insight.CannedCacheKey(
+	cacheKey, err := insight.CannedCacheKeyWithPromptSet(
 		kind, req.DateFrom, req.DateTo, req.Project,
 		req.Agent, req.Prompt, aggregateHash,
 		filters.AutomatedScope,
 		filters,
 		generationOptions,
+		s.promptSet().Hash(),
 	)
 	if err != nil {
 		return insight.CannedAggregatePayload{}, "", "", err

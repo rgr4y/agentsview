@@ -867,6 +867,15 @@
 
 <FlashBanner toneLabels={{ danger: m.settings_save_error_label() }} />
 
+{#if settings.loaded && !settings.promptStoreHealthy}
+  <StateNotice
+    class="prompt-store-notice"
+    role="alert"
+    title={m.settings_prompt_store_unhealthy_title()}
+    description={m.settings_prompt_store_unhealthy({ warning: settings.promptStoreWarning })}
+  />
+{/if}
+
 {#if router.route === "usage" || router.route === "token-usage" || router.route === "activity" || router.route === "recall" || router.route === "quality" || router.route === "friction" || router.route === "pinned" || router.route === "trash" || router.route === "recent-edits"}
   <div class="page-scroll-host" bind:this={pageScrollHost}>
     {#if router.route === "usage" || router.route === "token-usage"}
@@ -1049,6 +1058,10 @@
 
   :global(.session-live-notice .state-notice__description) {
     color: var(--accent-amber, #f59e0b);
+  }
+
+  :global(.prompt-store-notice) {
+    margin: 0.75rem 1rem 0;
   }
 
   /* Settings and Data scroll inside their own panes. Keep these hosts apart from

@@ -3220,5 +3220,16 @@
   "session_toc_search": "搜索提示",
   "session_toc_no_match": "没有匹配的提示",
   "shortcuts_toggle_session_toc": "跳转到提示",
-  "session_diagnostics_hide": "隐藏诊断"
+  "session_diagnostics_hide": "隐藏诊断",
+  "insights_page_canned_summary": "摘要",
+  "insights_page_canned_recommendations": "建议",
+  "insights_page_canned_risks": "风险",
+  "insights_page_canned_rationale": "理由",
+  "insights_page_canned_impact_effort": "影响与工作量",
+  "insights_page_canned_impact_effort_value": "影响：{impact}。工作量：{effort}。",
+  "insights_page_canned_actions": "行动",
+  "insights_page_canned_evidence": "证据",
+  "insights_page_canned_confidence": "置信度：{confidence}",
+  "settings_prompt_store_unhealthy_title": "洞察提示词存储不健康",
+  "settings_prompt_store_unhealthy": "正在使用编译默认提示词。{warning}"
 }
